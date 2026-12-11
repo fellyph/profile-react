@@ -1,246 +1,164 @@
 import renderer, { act } from 'react-test-renderer';
 import App from '../app';
-import { Job } from '../types';
-
-jest.mock('../portfolio/portfolioList', () => {
-  return function MockPortfolioList(props: { jobs: Job[] }) {
-    return (
-      <div data-testid="mock-portfolio-list" data-jobs={JSON.stringify(props.jobs)} />
-    );
-  };
-});
-
-const PORTFOLIO_ENDPOINT = 'https://blog.fellyph.com.br/wp-json/wp/v2/portfolio';
-
-const createMockResponse = (data: Job[], ok = true, status = 200) =>
-  ({
-    ok,
-    status,
-    json: jest.fn().mockResolvedValue(data),
-  }) as unknown as Response;
+import { BLOG_POSTS_URL, YOUTUBE_FEED_URL } from '../feeds/feedClients';
 
 describe('App Component', () => {
-  const mockPortfolioData: Job[] = [
+  const originalFetch = global.fetch;
+
+  const mockBlogPayload = [
     {
-      id: 1,
-      title: { rendered: 'Project One' },
-      content: { rendered: '<p>Description one</p>' },
-      thumbnail_url: 'https://example.com/thumb1.jpg',
-    },
-    {
-      id: 2,
-      title: { rendered: 'Project Two' },
-      content: { rendered: '<p>Description two</p>' },
-      thumbnail_url: 'https://example.com/thumb2.jpg',
+      id: 101,
+      date: '2026-12-09T16:49:00',
+      link: 'https://blog.fellyph.com.br/post-one/',
+      title: { rendered: 'Blog Post One' },
+      excerpt: { rendered: '<p>Summary one</p>' },
+      _embedded: {
+        'wp:featuredmedia': [
+          { source_url: 'https://blog.fellyph.com.br/one.webp' },
+        ],
+      },
     },
   ];
 
-  let originalFetch: typeof global.fetch;
-  let mockFetch: jest.Mock;
+  const mockYouTubePayload = {
+    status: 'ok',
+    items: [
+      {
+        guid: 'yt:video:abc123',
+        title: 'YouTube Video One',
+        link: 'https://www.youtube.com/watch?v=abc123',
+        pubDate: '2026-12-08 18:00:35',
+        thumbnail: 'https://i2.ytimg.com/vi/abc123/hqdefault.jpg',
+      },
+    ],
+  };
 
-  beforeEach(() => {
-    originalFetch = global.fetch;
-    mockFetch = jest.fn(() => Promise.resolve(createMockResponse(mockPortfolioData)));
-    global.fetch = mockFetch;
-  });
+  const mockFetchResponses = (
+    blogResponse: () => Promise<unknown>,
+    youtubeResponse: () => Promise<unknown>
+  ) => {
+    const fetchMock = jest.fn((url: string) => {
+      if (url === BLOG_POSTS_URL) {
+        return blogResponse();
+      }
+      if (url === YOUTUBE_FEED_URL) {
+        return youtubeResponse();
+      }
+      return Promise.reject(new Error(`Unexpected URL: ${url}`));
+    });
+    global.fetch = fetchMock as unknown as typeof fetch;
+    return fetchMock;
+  };
 
   afterEach(() => {
     global.fetch = originalFetch;
     jest.restoreAllMocks();
   });
 
-  it('should render without crashing', () => {
-    let component: renderer.ReactTestRenderer;
-    act(() => {
-      component = renderer.create(<App />);
-    });
-    const tree = component!.toJSON();
-    expect(tree).not.toBeNull();
-    act(() => {
-      component!.unmount();
-    });
-  });
-
-  it('should initialize with empty jobs array', () => {
-    let component: renderer.ReactTestRenderer;
-    act(() => {
-      component = renderer.create(<App />);
-    });
-    const tree = component!.toJSON() as renderer.ReactTestRendererJSON;
-
-    const passedJobs = JSON.parse(tree.props['data-jobs']);
-    expect(passedJobs).toEqual([]);
-    act(() => {
-      component!.unmount();
-    });
-  });
-
-  it('should fetch portfolio data on mount', () => {
-    let component: renderer.ReactTestRenderer;
-    act(() => {
-      component = renderer.create(<App />);
-    });
-
-    expect(mockFetch).toHaveBeenCalledTimes(1);
-    expect(mockFetch).toHaveBeenCalledWith(PORTFOLIO_ENDPOINT, {
-      signal: expect.any(AbortSignal),
-    });
-    act(() => {
-      component!.unmount();
-    });
-  });
-
-  it('should render PortfolioList component', () => {
-    let component: renderer.ReactTestRenderer;
-    act(() => {
-      component = renderer.create(<App />);
-    });
-    const tree = component!.toJSON() as renderer.ReactTestRendererJSON;
-
-    expect(tree.props['data-testid']).toBe('mock-portfolio-list');
-    act(() => {
-      component!.unmount();
-    });
-  });
-
-  it('should update with fetched data', async () => {
-    let component: renderer.ReactTestRenderer;
-    await act(async () => {
-      component = renderer.create(<App />);
-    });
-
-    const tree = component!.toJSON() as renderer.ReactTestRendererJSON;
-    const passedJobs = JSON.parse(tree.props['data-jobs']);
-    expect(passedJobs).toEqual(mockPortfolioData);
-  });
-
-  it('should handle network errors gracefully', async () => {
-    const consoleError = jest.spyOn(console, 'error').mockImplementation(() => {});
-    mockFetch.mockImplementation(() => Promise.reject(new Error('Network error')));
-
-    let component: renderer.ReactTestRenderer;
-    await act(async () => {
-      component = renderer.create(<App />);
-    });
-
-    const tree = component!.toJSON() as renderer.ReactTestRendererJSON;
-    const passedJobs = JSON.parse(tree.props['data-jobs']);
-    expect(passedJobs).toEqual([]);
-    expect(consoleError).toHaveBeenCalledTimes(1);
-  });
-
-  it('should handle non-OK HTTP responses gracefully', async () => {
-    const consoleError = jest.spyOn(console, 'error').mockImplementation(() => {});
-    mockFetch.mockImplementation(() =>
-      Promise.resolve(createMockResponse([], false, 404))
+  it('fetches both blog posts and YouTube videos in parallel and renders cards', async () => {
+    const fetchMock = mockFetchResponses(
+      () =>
+        Promise.resolve({
+          ok: true,
+          status: 200,
+          json: () => Promise.resolve(mockBlogPayload),
+        }),
+      () =>
+        Promise.resolve({
+          ok: true,
+          status: 200,
+          json: () => Promise.resolve(mockYouTubePayload),
+        })
     );
 
     let component: renderer.ReactTestRenderer;
     await act(async () => {
       component = renderer.create(<App />);
+      await Promise.resolve();
+      await Promise.resolve();
     });
 
-    const tree = component!.toJSON() as renderer.ReactTestRendererJSON;
-    const passedJobs = JSON.parse(tree.props['data-jobs']);
-    expect(passedJobs).toEqual([]);
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+    expect(fetchMock).toHaveBeenCalledWith(
+      BLOG_POSTS_URL,
+      expect.objectContaining({ signal: expect.any(AbortSignal) })
+    );
+    expect(fetchMock).toHaveBeenCalledWith(
+      YOUTUBE_FEED_URL,
+      expect.objectContaining({ signal: expect.any(AbortSignal) })
+    );
+
+    const cardLinks = component!.root.findAllByProps({ className: 'card-link' });
+    expect(cardLinks).toHaveLength(2);
+    expect(cardLinks[0].props.href).toBe('https://blog.fellyph.com.br/post-one/');
+    expect(cardLinks[1].props.href).toBe(
+      'https://www.youtube.com/watch?v=abc123'
+    );
+  });
+
+  it('renders blog posts even if the YouTube feed fails', async () => {
+    const consoleError = jest
+      .spyOn(console, 'error')
+      .mockImplementation(() => {});
+
+    mockFetchResponses(
+      () =>
+        Promise.resolve({
+          ok: true,
+          status: 200,
+          json: () => Promise.resolve(mockBlogPayload),
+        }),
+      () => Promise.reject(new Error('YouTube unavailable'))
+    );
+
+    let component: renderer.ReactTestRenderer;
+    await act(async () => {
+      component = renderer.create(<App />);
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+
+    const cardLinks = component!.root.findAllByProps({ className: 'card-link' });
+    expect(cardLinks).toHaveLength(1);
+    expect(cardLinks[0].props.href).toBe('https://blog.fellyph.com.br/post-one/');
     expect(consoleError).toHaveBeenCalledTimes(1);
   });
 
-  it('should handle empty API response', async () => {
-    mockFetch.mockImplementation(() => Promise.resolve(createMockResponse([])));
+  it('aborts in-flight requests on unmount without logging errors', async () => {
+    const consoleError = jest
+      .spyOn(console, 'error')
+      .mockImplementation(() => {});
+    const signals: AbortSignal[] = [];
 
-    let component: renderer.ReactTestRenderer;
-    await act(async () => {
-      component = renderer.create(<App />);
-    });
-
-    const tree = component!.toJSON() as renderer.ReactTestRendererJSON;
-    const passedJobs = JSON.parse(tree.props['data-jobs']);
-    expect(passedJobs).toEqual([]);
-  });
-
-  it('should abort in-flight fetch on unmount without logging an error', async () => {
-    const consoleError = jest.spyOn(console, 'error').mockImplementation(() => {});
-    let capturedSignal: AbortSignal | undefined;
-
-    mockFetch.mockImplementation((_url: string, options?: RequestInit) => {
-      capturedSignal = options?.signal ?? undefined;
-      return new Promise((_resolve, reject) => {
-        capturedSignal?.addEventListener('abort', () => {
-          const abortError = new Error('The operation was aborted.');
-          abortError.name = 'AbortError';
-          reject(abortError);
-        });
-      });
-    });
+    const fetchMock = jest.fn(
+      (_url: string, init?: RequestInit) =>
+        new Promise((_resolve, reject) => {
+          const signal = init?.signal;
+          if (signal) {
+            signals.push(signal);
+            signal.addEventListener('abort', () => {
+              const abortError = new Error('Aborted');
+              abortError.name = 'AbortError';
+              reject(abortError);
+            });
+          }
+        })
+    );
+    global.fetch = fetchMock as unknown as typeof fetch;
 
     let component: renderer.ReactTestRenderer;
     act(() => {
       component = renderer.create(<App />);
     });
 
-    expect(capturedSignal).toBeDefined();
-    expect(capturedSignal!.aborted).toBe(false);
-
     await act(async () => {
       component!.unmount();
+      await Promise.resolve();
+      await Promise.resolve();
     });
 
-    expect(capturedSignal!.aborted).toBe(true);
+    expect(signals).toHaveLength(2);
+    expect(signals.every((s) => s.aborted)).toBe(true);
     expect(consoleError).not.toHaveBeenCalled();
-  });
-
-  it('should match snapshot with initial state', () => {
-    let component: renderer.ReactTestRenderer;
-    act(() => {
-      component = renderer.create(<App />);
-    });
-    const tree = component!.toJSON();
-    expect(tree).toMatchSnapshot();
-    act(() => {
-      component!.unmount();
-    });
-  });
-});
-
-describe('App Component - API Integration', () => {
-  let originalFetch: typeof global.fetch;
-  let mockFetch: jest.Mock;
-
-  beforeEach(() => {
-    originalFetch = global.fetch;
-    mockFetch = jest.fn(() => Promise.resolve(createMockResponse([])));
-    global.fetch = mockFetch;
-  });
-
-  afterEach(() => {
-    global.fetch = originalFetch;
-    jest.restoreAllMocks();
-  });
-
-  it('should call correct endpoint', () => {
-    let component: renderer.ReactTestRenderer;
-    act(() => {
-      component = renderer.create(<App />);
-    });
-
-    expect(mockFetch).toHaveBeenCalledWith(PORTFOLIO_ENDPOINT, {
-      signal: expect.any(AbortSignal),
-    });
-    act(() => {
-      component!.unmount();
-    });
-  });
-
-  it('should only make one API call on mount', () => {
-    let component: renderer.ReactTestRenderer;
-    act(() => {
-      component = renderer.create(<App />);
-    });
-
-    expect(mockFetch).toHaveBeenCalledTimes(1);
-    act(() => {
-      component!.unmount();
-    });
   });
 });
