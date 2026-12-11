@@ -3,7 +3,6 @@
 const path = require('path')
 const HTMLPlugin = require('html-webpack-plugin')
 const MiniCssExtractPlugin = require('mini-css-extract-plugin')
-const WorkboxPlugin = require('workbox-webpack-plugin')
 const dist = 'build'
 
 module.exports = {
@@ -35,9 +34,13 @@ module.exports = {
         type: 'asset/resource'
       },
       {
-        test: /\.scss$/,
+        test: /\.(mp4|webm)$/,
+        type: 'asset/resource'
+      },
+      {
+        test: /\.css$/,
         exclude: /node_modules/,
-        use: [MiniCssExtractPlugin.loader, 'css-loader', 'sass-loader']
+        use: [MiniCssExtractPlugin.loader, 'css-loader']
       },
       {
         test: /\.(ts|tsx|js|jsx)$/,
@@ -51,17 +54,19 @@ module.exports = {
       filename: 'style.css'
     }),
     new HTMLPlugin({
-      title: 'Fellyph Cintra - Front-end Developer',
+      title: 'Fellyph Cintra - Developer Relations Advocate',
       template: path.join(__dirname, 'app', 'html', 'template.html')
-    }),
-    new WorkboxPlugin.GenerateSW({
-      clientsClaim: true,
-      skipWaiting: true
     })
   ],
   devServer: {
     static: {
       directory: path.join(__dirname, dist)
+    },
+    client: {
+      overlay: {
+        errors: true,
+        warnings: false
+      }
     },
     hot: true,
     historyApiFallback: true,
