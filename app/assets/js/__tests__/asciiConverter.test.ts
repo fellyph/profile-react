@@ -1,57 +1,19 @@
 import {
   ASCII_RAMP,
+  computeCameraCrop,
   computeCoverCrop,
   computeGridDimensions,
-  computeLuminance,
-  enhanceSunsetColor,
-  luminanceToAsciiChar,
   renderPixelsToAsciiCanvas,
 } from '../hero/asciiConverter';
+import {
+  advanceCamera,
+  createCamera,
+  ORBIT_SECONDS,
+  projectScene,
+  steerCamera,
+} from '../hero/heroCamera';
 
 describe('asciiConverter utilities', () => {
-  describe('computeLuminance & luminanceToAsciiChar', () => {
-    it('maps pure black to the lightest/empty character and pure white to the densest', () => {
-      expect(computeLuminance(0, 0, 0)).toBe(0);
-      expect(computeLuminance(255, 255, 255)).toBe(255);
-      expect(luminanceToAsciiChar(0, 0, 0)).toBe(ASCII_RAMP[0]);
-      expect(luminanceToAsciiChar(255, 255, 255)).toBe(
-        ASCII_RAMP[ASCII_RAMP.length - 1]
-      );
-    });
-
-    it('maps mid-tone sunset colors to middle ramp characters', () => {
-      const char = luminanceToAsciiChar(180, 120, 60);
-      const index = ASCII_RAMP.indexOf(char);
-      expect(index).toBeGreaterThan(2);
-      expect(index).toBeLessThan(ASCII_RAMP.length - 1);
-    });
-
-    it('returns a space when given an empty ramp', () => {
-      expect(luminanceToAsciiChar(255, 255, 255, '')).toBe(' ');
-    });
-  });
-
-  describe('enhanceSunsetColor', () => {
-    it('lifts dark colors slightly while keeping channels in [0, 255]', () => {
-      const [r, g, b] = enhanceSunsetColor(0, 0, 0);
-      expect(r).toBeGreaterThan(0);
-      expect(g).toBeGreaterThan(0);
-      expect(b).toBeGreaterThan(0);
-
-      const [wr, wg, wb] = enhanceSunsetColor(255, 255, 255);
-      expect(wr).toBe(255);
-      expect(wg).toBe(255);
-      expect(wb).toBe(255);
-    });
-
-    it('boosts warm sunset saturation without clipping valid hues', () => {
-      const [r, g, b] = enhanceSunsetColor(200, 130, 50);
-      expect(r).toBeGreaterThan(g);
-      expect(g).toBeGreaterThan(b);
-      expect(r - b).toBeGreaterThan(150);
-    });
-  });
-
   describe('computeCoverCrop', () => {
     it('crops vertically around focalY when fitting portrait video into a landscape desktop hero', () => {
       const crop = computeCoverCrop(320, 568, 1440, 680, 0.48);
@@ -97,8 +59,96 @@ describe('asciiConverter utilities', () => {
     });
   });
 
+  describe('hero camera', () => {
+    it.each([[320, 568], [384, 216]])(
+      'pans vertically inside a %i by %i source without changing the aspect ratio',
+      (width, height) => {
+        const crop = computeCoverCrop(width, height, 920, 540, 0.48);
+        const up = computeCameraCrop(crop, height, -1);
+        const center = computeCameraCrop(crop, height, 0);
+        const down = computeCameraCrop(crop, height, 1);
+        expect(up.sy).toBeLessThan(center.sy);
+        expect(down.sy).toBeGreaterThan(center.sy);
+        for (const view of [up, center, down]) {
+          expect(view.sy).toBeGreaterThanOrEqual(0);
+          expect(view.sy + view.sh).toBeLessThanOrEqual(height);
+          expect(view.sw / view.sh).toBeCloseTo(920 / 540);
+          expect(view.sw).toBe(center.sw);
+        }
+        if (height === 568) expect(center).toEqual(crop);
+      }
+    );
+
+    it('loops on all three axes and does not advance while playback is stopped', () => {
+      const camera = createCamera();
+      const start = advanceCamera(camera, 0);
+      const rising = advanceCamera(camera, ORBIT_SECONDS / 8);
+      expect(rising.x).toBeGreaterThan(0);
+      expect(rising.y).toBeGreaterThan(0);
+      expect(advanceCamera(camera, 0)).toEqual(rising);
+      const closest = advanceCamera(camera, ORBIT_SECONDS * 3 / 8);
+      expect(closest.z).toBeGreaterThan(rising.z);
+      const falling = advanceCamera(camera, ORBIT_SECONDS * 3 / 8);
+      expect(falling.x).toBeLessThan(0);
+      expect(falling.y).toBeLessThan(0);
+      expect(advanceCamera(camera, ORBIT_SECONDS / 8)).toEqual(start);
+    });
+
+    it('eases the pointer in and rejoins the current orbit after release', () => {
+      const camera = createCamera();
+      steerCamera(camera, -1, 1);
+      const first = advanceCamera(camera, 0.05);
+      const held = advanceCamera(camera, 0.95);
+      expect(first.x).toBeGreaterThan(held.x);
+      expect(first.y).toBeLessThan(held.y);
+      expect(held.x).toBeCloseTo(-1, 2);
+      expect(held.y).toBeCloseTo(1, 2);
+      camera.pointer = null;
+      const release = advanceCamera(camera, 0.05);
+      expect(release.x).toBeLessThan(0);
+      const resumed = advanceCamera(camera, 3.95);
+      const uninterrupted = advanceCamera(createCamera(), 5);
+      expect(resumed.x).toBeCloseTo(uninterrupted.x, 3);
+      expect(resumed.y).toBeCloseTo(uninterrupted.y, 3);
+      expect(resumed.z).toBe(uninterrupted.z);
+    });
+
+    it('resumes drifting even if the pointer stays parked over the image', () => {
+      const camera = createCamera();
+      steerCamera(camera, 1, 1);
+      let view = advanceCamera(camera, 0);
+      for (let frame = 0; frame < 100; frame++) view = advanceCamera(camera, 0.05);
+      const idle = advanceCamera(createCamera(), 5);
+      expect(view.x).toBeCloseTo(idle.x, 3);
+      expect(view.y).toBeCloseTo(idle.y, 3);
+    });
+
+    it.each([-1, 1])('moves the foreground more than the sky with continuous coverage at x=%i', (x) => {
+      const grid = computeGridDimensions(550, 275, { minCols: 101, maxCols: 101 });
+      const pixels = new Uint8ClampedArray(grid.cols * grid.rows * 4);
+      const output = new Uint8ClampedArray(pixels.length);
+      for (let i = 0; i < pixels.length; i += 4) {
+        pixels[i] = ((i / 4) % grid.cols) * 2;
+        pixels[i + 1] = Math.floor(i / 4 / grid.cols) * 6;
+        pixels[i + 2] = 192;
+        pixels[i + 3] = 255;
+      }
+      projectScene(
+        pixels, output, grid, { sx: 0, sy: 0, sw: 200, sh: 100 }, 100,
+        { horizonY: 0.46, shorelineY: 0.68 }, { x, y: 0, z: 0 }
+      );
+      const red = (row: number, col: number) => output[(row * grid.cols + col) * 4];
+      const sky = (red(0, 50) - 100) * x;
+      const water = (red(grid.rows - 1, 50) - 100) * x;
+      expect(sky).toBeGreaterThan(0);
+      expect(water).toBeGreaterThan(sky);
+      expect(output.every((value, i) => i % 4 !== 2 || value === 192)).toBe(true);
+      expect(output[1]).not.toBe(output[100 * 4 + 1]);
+    });
+  });
+
   describe('renderPixelsToAsciiCanvas', () => {
-    it('clears the canvas and draws non-space ASCII glyphs with RGB colors', () => {
+    it('skips blank cells and keeps the original warm sunset color', () => {
       const fillRect = jest.fn();
       const fillText = jest.fn();
       const mockCtx = {
@@ -126,7 +176,7 @@ describe('asciiConverter utilities', () => {
       expect(fillRect).toHaveBeenCalledWith(0, 0, 20, 16);
       expect(fillText).toHaveBeenCalledTimes(1);
       expect(fillText).toHaveBeenCalledWith(expect.any(String), 10, 0);
-      expect(mockCtx.fillStyle).toMatch(/^rgb\(\d+,\d+,\d+\)$/);
+      expect(mockCtx.fillStyle).toBe('rgb(248,200,32)');
     });
 
     it('batches consecutive same-color pixels into one fillText call and splits on spaces or color changes', () => {
@@ -168,16 +218,24 @@ describe('asciiConverter utilities', () => {
       expect(drawnRuns[1].fillStyle).toBe(drawnRuns[0].fillStyle);
       expect(drawnRuns[2].text).toHaveLength(2);
       expect(drawnRuns[2].x).toBe(40);
-      expect(drawnRuns[2].fillStyle).not.toBe(drawnRuns[0].fillStyle);
+      expect(drawnRuns[0].fillStyle).toBe('rgb(248,200,32)');
+      expect(drawnRuns[2].fillStyle).toBe('rgb(8,248,248)');
 
       for (const run of drawnRuns) {
         expect(run.text).not.toContain(' ');
-        const match = /^rgb\((\d+),(\d+),(\d+)\)$/.exec(run.fillStyle);
-        expect(match).not.toBeNull();
-        expect(Number(match![1]) % 8).toBe(0);
-        expect(Number(match![2]) % 8).toBe(0);
-        expect(Number(match![3]) % 8).toBe(0);
       }
+    });
+
+    it('maps dark and bright cells to opposite ends of the ramp and ignores an empty ramp', () => {
+      const ctx = { fillRect: jest.fn(), fillText: jest.fn() } as unknown as CanvasRenderingContext2D;
+      const pixels = new Uint8ClampedArray([0, 0, 0, 255, 255, 255, 255, 255]);
+      const grid = { cols: 2, rows: 1, cellWidth: 10, cellHeight: 16, fontSize: 16 };
+      renderPixelsToAsciiCanvas(ctx, pixels, grid, 20, 16, '');
+      expect(ctx.fillText).not.toHaveBeenCalled();
+      renderPixelsToAsciiCanvas(ctx, pixels, grid, 20, 16);
+      expect(ctx.fillText).toHaveBeenCalledTimes(1);
+      expect(ctx.fillText).toHaveBeenCalledWith(ASCII_RAMP[ASCII_RAMP.length - 1], 10, 0);
+      expect(ctx.fillStyle).toBe('rgb(248,248,248)');
     });
 
     it('aligns batched runs with horizontal scaling when canvas measurement and transform APIs exist', () => {

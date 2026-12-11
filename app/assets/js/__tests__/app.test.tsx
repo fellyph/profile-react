@@ -53,6 +53,7 @@ describe('App Component', () => {
   afterEach(() => {
     global.fetch = originalFetch;
     jest.restoreAllMocks();
+    jest.useRealTimers();
   });
 
   it('fetches both blog posts and YouTube videos in parallel and renders cards', async () => {
@@ -94,6 +95,63 @@ describe('App Component', () => {
     expect(cardLinks[1].props.href).toBe(
       'https://www.youtube.com/watch?v=abc123'
     );
+  });
+
+  it('shows posts while YouTube is pending and times out only that request', async () => {
+    jest.useFakeTimers();
+    let videoSignal: AbortSignal | undefined;
+    global.fetch = jest.fn((url, init) => {
+      if (url === BLOG_POSTS_URL) {
+        return Promise.resolve({ ok: true, json: async () => mockBlogPayload });
+      }
+      videoSignal = init.signal;
+      return new Promise(() => {});
+    }) as unknown as typeof fetch;
+
+    let component: renderer.ReactTestRenderer;
+    await act(async () => {
+      component = renderer.create(<App />);
+    });
+
+    const root = component!.root;
+    expect(root.findByProps({ className: 'card-link' }).props.href).toBe(
+      mockBlogPayload[0].link
+    );
+    expect(root.findByProps({ role: 'status' }).children.join('')).toContain(
+      'Loading latest videos'
+    );
+    expect(videoSignal?.aborted).toBe(false);
+
+    await act(async () => {
+      jest.advanceTimersByTime(10_000);
+    });
+    expect(videoSignal?.aborted).toBe(true);
+    expect(root.findByProps({ className: 'content-section__status' }).children[0])
+      .toContain('Could not load');
+    expect(root.findByProps({ className: 'card-link' }).props.href).toBe(
+      mockBlogPayload[0].link
+    );
+    act(() => component!.unmount());
+  });
+
+  it('keeps both feeds and the globe visible when video metadata is malformed', async () => {
+    mockFetchResponses(
+      async () => ({ ok: true, json: async () => mockBlogPayload }),
+      async () => ({
+        ok: true,
+        json: async () => ({
+          status: 'ok',
+          items: [{ ...mockYouTubePayload.items[0], pubDate: 1796500000 }],
+        }),
+      })
+    );
+    let component: renderer.ReactTestRenderer;
+    await act(async () => {
+      component = renderer.create(<App />);
+    });
+    expect(component!.root.findAllByProps({ className: 'card-link' })).toHaveLength(2);
+    expect(component!.root.findAllByType('time')).toHaveLength(1);
+    expect(component!.root.findByProps({ id: 'talks-globe-heading' })).toBeDefined();
   });
 
   it('renders blog posts even if the YouTube feed fails', async () => {

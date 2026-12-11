@@ -22,8 +22,17 @@ export interface GlobeRenderOptions {
 
 const DEG_TO_RAD = Math.PI / 180;
 const RAD_TO_DEG = 180 / Math.PI;
-const LAND_RAMP = '.:-=+*oO0#%@';
-const OCEAN_RAMP = ' .,:';
+const INK = '#050804';
+const GREEN = '#5bec13';
+const BONE = '#f6f8f6';
+const LAND = [
+  ['.', '#245e06'], [':', '#389109'], ['-', '#389109'], ['=', '#4bc410'],
+  ['+', '#4bc410'], ['*', GREEN], ['o', GREEN], ['O', '#7bff3a'],
+  ['0', '#7bff3a'], ['#', '#94f552'], ['%', '#94f552'], ['@', '#bdf98f'],
+] as const;
+const OCEAN = [
+  [' ', INK], ['.', '#2e3928'], [',', '#3f4c39'], [':', '#5f6f59'],
+] as const;
 const FONT_FAMILY =
   '"SFMono-Regular", Consolas, "Liberation Mono", Menlo, Courier, monospace';
 
@@ -100,7 +109,7 @@ export function renderAsciiGlobe(
   talks: readonly TalkPin[],
   options: GlobeRenderOptions
 ): ProjectedPin[] {
-  ctx.fillStyle = '#070708';
+  ctx.fillStyle = INK;
   ctx.fillRect(0, 0, width, height);
 
   const minDim = Math.min(width, height);
@@ -148,7 +157,7 @@ export function renderAsciiGlobe(
 
       if (r2 > 1.0) {
         if (r2 <= 1.07) {
-          const haloColor = 'rgba(255,190,110,0.22)';
+          const haloColor = 'rgba(91,236,19,0.45)';
           if (haloColor !== lastColor) {
             ctx.fillStyle = haloColor;
             lastColor = haloColor;
@@ -187,36 +196,19 @@ export function renderAsciiGlobe(
 
       if (isLand) {
         const shade = Math.min(1, 0.16 + diffuse * 0.84 + rim * 0.2);
-        const rampIdx = Math.min(
-          LAND_RAMP.length - 1,
-          Math.floor(shade * LAND_RAMP.length)
-        );
-        char = LAND_RAMP[rampIdx];
-        const r = Math.min(255, Math.round(135 + shade * 120)) & 0xf8;
-        const g = Math.min(255, Math.round(92 + shade * 122)) & 0xf8;
-        const b = Math.min(255, Math.round(44 + shade * 82)) & 0xf8;
-        color = `rgb(${r},${g},${b})`;
+        [char, color] = LAND[Math.min(LAND.length - 1, Math.floor(shade * LAND.length))];
       } else {
         const onLatGrid = Math.abs(((latDeg + 90) % 30) - 15) > 13.7;
         const onLonGrid = Math.abs(((lonDeg + 180) % 30) - 15) > 13.7;
         const shade = Math.min(1, 0.12 + diffuse * 0.55 + rim * 0.45);
         if (onLatGrid || onLonGrid) {
           char = ':';
-          const v = Math.min(255, Math.round(62 + shade * 78)) & 0xf8;
-          color = `rgb(${(v * 0.7) & 0xf8},${(v * 0.85) & 0xf8},${v})`;
+          color = shade < 0.4 ? '#3f4c39' : '#5f6f59';
         } else {
-          const oceanIdx = Math.min(
-            OCEAN_RAMP.length - 1,
-            Math.floor(shade * OCEAN_RAMP.length)
-          );
-          char = OCEAN_RAMP[oceanIdx];
+          [char, color] = OCEAN[Math.min(OCEAN.length - 1, Math.floor(shade * OCEAN.length))];
           if (char === ' ') {
             continue;
           }
-          const r = Math.round(28 + shade * 42) & 0xf8;
-          const g = Math.round(44 + shade * 58) & 0xf8;
-          const b = Math.round(64 + shade * 86) & 0xf8;
-          color = `rgb(${r},${g},${b})`;
         }
       }
 
@@ -246,25 +238,25 @@ export function renderAsciiGlobe(
         ctx.beginPath();
         ctx.arc(pin.screenX, pin.screenY, ringRadius, 0, Math.PI * 2);
         ctx.strokeStyle = isSelected
-          ? `rgba(255, 224, 130, ${0.85 - pulse * 0.45})`
-          : 'rgba(255, 255, 255, 0.7)';
+          ? `rgba(255, 170, 0, ${0.95 - pulse * 0.45})`
+          : BONE;
         ctx.lineWidth = isSelected ? 2 : 1.5;
         ctx.stroke();
       }
 
       ctx.beginPath();
       ctx.arc(pin.screenX, pin.screenY, isSelected ? 5.5 : 4, 0, Math.PI * 2);
-      ctx.fillStyle = isSelected ? '#ffe082' : isHovered ? '#ffffff' : '#ff9e43';
+      ctx.fillStyle = isSelected || isHovered ? BONE : '#ffaa00';
       ctx.fill();
 
       ctx.beginPath();
       ctx.arc(pin.screenX, pin.screenY, isSelected ? 2 : 1.5, 0, Math.PI * 2);
-      ctx.fillStyle = '#070708';
+      ctx.fillStyle = INK;
       ctx.fill();
     }
 
     if (isSelected || isHovered) {
-      const label = `${pin.talk.city}`;
+      const label = pin.talk.city;
       ctx.font = `600 11px ${FONT_FAMILY}`;
       ctx.textBaseline = 'middle';
       ctx.textAlign = 'left';
@@ -279,14 +271,14 @@ export function renderAsciiGlobe(
       const pillX = preferLeft ? pin.screenX - 12 - pillW : pin.screenX + 12;
       const pillY = Math.max(6, Math.min(height - pillH - 6, pin.screenY - pillH * 0.5));
 
-      ctx.fillStyle = 'rgba(7, 7, 8, 0.88)';
+      ctx.fillStyle = INK;
       ctx.fillRect(pillX, pillY, pillW, pillH);
       if (typeof ctx.strokeRect === 'function') {
-        ctx.strokeStyle = isSelected ? '#ffe082' : 'rgba(255, 255, 255, 0.45)';
+        ctx.strokeStyle = isSelected ? GREEN : BONE;
         ctx.lineWidth = 1;
         ctx.strokeRect(pillX, pillY, pillW, pillH);
       }
-      ctx.fillStyle = isSelected ? '#ffe082' : '#ffffff';
+      ctx.fillStyle = isSelected ? GREEN : BONE;
       ctx.fillText(label, pillX + pillPadX, pillY + pillH * 0.5 + 0.5);
     }
   }

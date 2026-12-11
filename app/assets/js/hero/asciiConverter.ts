@@ -26,102 +26,41 @@ const DEFAULT_MIN_COLS = 80;
 const DEFAULT_MAX_COLS = 260;
 const DEFAULT_TARGET_CHAR_WIDTH = 5.5;
 const DEFAULT_CHAR_ASPECT_RATIO = 0.6;
-const COLOR_CACHE_MAX_SIZE = 8192;
-const LUMINANCE_CONTRAST_GAIN = 1.18;
-const COLOR_SATURATION_GAIN = 1.3;
-const COLOR_SHADOW_LIFT = 14;
-const COLOR_QUANTIZE_MASK = 0xf8;
-const FIXED_SATURATION_SCALE = Math.round(COLOR_SATURATION_GAIN * 256);
-
-const rampLutCache = new Map<string, string[]>();
-const colorStringCache = new Map<number, string>();
+const SATURATION_SCALE = Math.round(1.3 * 256);
+const SHADOW_LIFT = 14;
+const sunsetColors = new Array<string>(32 * 32 * 32);
 const charAdvanceCache = new Map<string, number>();
+const rampLutCache = new Map<string, string[]>();
 
-function stretchLuminance(raw: number): number {
-  const stretched = clamp((raw / 255 - 0.5) * LUMINANCE_CONTRAST_GAIN + 0.5, 0, 1);
-  return Math.round(stretched * 255);
+function sunsetChannel(value: number, average: number): number {
+  const saturated = average + (((value - average) * SATURATION_SCALE) >> 8);
+  return clamp(saturated + SHADOW_LIFT, 0, 255) & 0xf8;
 }
 
-function getColorString(colorKey: number): string {
-  let colorStr = colorStringCache.get(colorKey);
-  if (colorStr === undefined) {
-    if (colorStringCache.size >= COLOR_CACHE_MAX_SIZE) {
-      colorStringCache.clear();
-    }
-    colorStr = `rgb(${colorKey >> 16},${(colorKey >> 8) & 0xff},${colorKey & 0xff})`;
-    colorStringCache.set(colorKey, colorStr);
-  }
-  return colorStr;
+function sunsetColor(r: number, g: number, b: number): string {
+  const average = (77 * r + 150 * g + 29 * b) >> 8;
+  const red = sunsetChannel(r, average);
+  const green = sunsetChannel(g, average);
+  const blue = sunsetChannel(b, average);
+  const key = ((red >> 3) << 10) | ((green >> 3) << 5) | (blue >> 3);
+  return sunsetColors[key] ??= `rgb(${red},${green},${blue})`;
 }
 
 function getRampLut(ramp: string): string[] {
-  const cached = rampLutCache.get(ramp);
-  if (cached) {
-    return cached;
+  let lut = rampLutCache.get(ramp);
+  if (!lut) {
+    lut = Array.from({ length: 256 }, (_, value) => {
+      const level = clamp((value / 255 - 0.5) * 1.18 + 0.5, 0, 1);
+      const luminance = Math.round(level * 255);
+      return ramp[Math.min(ramp.length - 1, Math.floor((luminance / 255) * ramp.length))];
+    });
+    rampLutCache.set(ramp, lut);
   }
-
-  const rampLen = ramp.length;
-  const lut = new Array<string>(256);
-  for (let i = 0; i < 256; i++) {
-    const lum = stretchLuminance(i);
-    const charIndex = Math.min(rampLen - 1, Math.floor((lum / 255) * rampLen));
-    lut[i] = ramp[charIndex];
-  }
-
-  rampLutCache.set(ramp, lut);
   return lut;
 }
 
 export function clamp(value: number, min: number, max: number): number {
   return Math.min(max, Math.max(min, value));
-}
-
-export function computeLuminance(r: number, g: number, b: number): number {
-  const raw = 0.2126 * r + 0.7152 * g + 0.0722 * b;
-  return stretchLuminance(raw);
-}
-
-export function luminanceToAsciiChar(
-  r: number,
-  g: number,
-  b: number,
-  ramp: string = ASCII_RAMP
-): string {
-  if (!ramp.length) {
-    return ' ';
-  }
-  const lum = computeLuminance(r, g, b);
-  const index = Math.min(
-    ramp.length - 1,
-    Math.floor((lum / 255) * ramp.length)
-  );
-  return ramp[index];
-}
-
-export function enhanceSunsetColor(
-  r: number,
-  g: number,
-  b: number
-): [number, number, number] {
-  const avg = 0.299 * r + 0.587 * g + 0.114 * b;
-
-  const nr = clamp(
-    Math.round(avg + (r - avg) * COLOR_SATURATION_GAIN + COLOR_SHADOW_LIFT),
-    0,
-    255
-  );
-  const ng = clamp(
-    Math.round(avg + (g - avg) * COLOR_SATURATION_GAIN + COLOR_SHADOW_LIFT),
-    0,
-    255
-  );
-  const nb = clamp(
-    Math.round(avg + (b - avg) * COLOR_SATURATION_GAIN + COLOR_SHADOW_LIFT),
-    0,
-    255
-  );
-
-  return [nr, ng, nb];
 }
 
 export function computeCoverCrop(
@@ -187,6 +126,22 @@ export function computeGridDimensions(
   };
 }
 
+const VERTICAL_TRAVEL = 0.055;
+
+export function computeCameraCrop(
+  crop: CropRect,
+  videoHeight: number,
+  cameraY: number
+): CropRect {
+  // Reserve room to look up and down when the landscape video fills the frame.
+  const sh = Math.min(crop.sh, videoHeight / (1 + 2 * VERTICAL_TRAVEL));
+  if (!sh || (sh === crop.sh && cameraY === 0)) return crop;
+  const sw = crop.sw * (sh / crop.sh);
+  const sx = crop.sx + (crop.sw - sw) / 2;
+  const sy = crop.sy + (crop.sh - sh) / 2 + cameraY * sh * VERTICAL_TRAVEL;
+  return { sx, sy: clamp(sy, 0, videoHeight - sh), sw, sh };
+}
+
 export function renderPixelsToAsciiCanvas(
   ctx: CanvasRenderingContext2D,
   pixels: Uint8ClampedArray,
@@ -229,7 +184,7 @@ export function renderPixelsToAsciiCanvas(
     }
   }
 
-  let lastColorKey = -1;
+  let lastColor = '';
   const { cols, rows, cellWidth, cellHeight } = grid;
   const useHorizontalScale = canScale && charAdvance > 0;
   const xStep = useHorizontalScale ? charAdvance : cellWidth;
@@ -243,62 +198,33 @@ export function renderPixelsToAsciiCanvas(
     for (let row = 0; row < rows; row++) {
       const y = row * cellHeight;
       let idx = row * cols * 4;
-      let runColorKey = -1;
-      let runStartCol = 0;
-      let runText = '';
+      let runStart = 0;
+      let runColor = '';
+      let run = '';
 
-      for (let col = 0; col < cols; col++, idx += 4) {
-        const r = pixels[idx];
-        const g = pixels[idx + 1];
-        const b = pixels[idx + 2];
-
-        const rawLum = (54 * r + 183 * g + 19 * b) >> 8;
-        const char = lut[rawLum];
-        if (char === ' ') {
-          if (runColorKey !== -1) {
-            if (runColorKey !== lastColorKey) {
-              ctx.fillStyle = getColorString(runColorKey);
-              lastColorKey = runColorKey;
+      for (let col = 0; col <= cols; col++, idx += 4) {
+        let char = ' ';
+        let color = '';
+        if (col < cols) {
+          const r = pixels[idx];
+          const g = pixels[idx + 1];
+          const b = pixels[idx + 2];
+          char = lut[(54 * r + 183 * g + 19 * b) >> 8];
+          if (char !== ' ') color = sunsetColor(r, g, b);
+        }
+        if (color !== runColor) {
+          if (run) {
+            if (runColor !== lastColor) {
+              ctx.fillStyle = runColor;
+              lastColor = runColor;
             }
-            ctx.fillText(runText, runStartCol * xStep, y);
-            runColorKey = -1;
-            runText = '';
+            ctx.fillText(run, runStart * xStep, y);
           }
-          continue;
+          runStart = col;
+          runColor = color;
+          run = '';
         }
-
-        const avg = (77 * r + 150 * g + 29 * b) >> 8;
-        const er = avg + (((r - avg) * FIXED_SATURATION_SCALE) >> 8) + COLOR_SHADOW_LIFT;
-        const eg = avg + (((g - avg) * FIXED_SATURATION_SCALE) >> 8) + COLOR_SHADOW_LIFT;
-        const eb = avg + (((b - avg) * FIXED_SATURATION_SCALE) >> 8) + COLOR_SHADOW_LIFT;
-
-        const qr = (er < 0 ? 0 : er > 255 ? 255 : er) & COLOR_QUANTIZE_MASK;
-        const qg = (eg < 0 ? 0 : eg > 255 ? 255 : eg) & COLOR_QUANTIZE_MASK;
-        const qb = (eb < 0 ? 0 : eb > 255 ? 255 : eb) & COLOR_QUANTIZE_MASK;
-        const colorKey = (qr << 16) | (qg << 8) | qb;
-
-        if (colorKey === runColorKey) {
-          runText += char;
-        } else {
-          if (runColorKey !== -1) {
-            if (runColorKey !== lastColorKey) {
-              ctx.fillStyle = getColorString(runColorKey);
-              lastColorKey = runColorKey;
-            }
-            ctx.fillText(runText, runStartCol * xStep, y);
-          }
-          runColorKey = colorKey;
-          runStartCol = col;
-          runText = char;
-        }
-      }
-
-      if (runColorKey !== -1) {
-        if (runColorKey !== lastColorKey) {
-          ctx.fillStyle = getColorString(runColorKey);
-          lastColorKey = runColorKey;
-        }
-        ctx.fillText(runText, runStartCol * xStep, y);
+        if (color) run += char;
       }
     }
   } finally {

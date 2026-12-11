@@ -3,73 +3,53 @@
 const path = require('path')
 const HTMLPlugin = require('html-webpack-plugin')
 const MiniCssExtractPlugin = require('mini-css-extract-plugin')
-const dist = 'build'
+const CopyPlugin = require('copy-webpack-plugin')
+const { GenerateSW } = require('workbox-webpack-plugin')
 
-module.exports = {
-  mode: 'development',
-  devtool: 'source-map',
-  entry: './app/assets/js/main.ts',
-  output: {
-    path: path.resolve(__dirname, dist),
-    publicPath: '/',
-    filename: '[name]-[contenthash].js',
-    clean: true
-  },
-  resolve: {
-    extensions: ['.ts', '.tsx', '.js', '.jsx']
-  },
-  module: {
-    rules: [
-      {
-        test: /\.woff(2)?(\?v=[0-9]\.[0-9]\.[0-9])?$/,
-        type: 'asset',
-        parser: {
-          dataUrlCondition: {
-            maxSize: 10000
-          }
-        }
-      },
-      {
-        test: /\.(ttf|eot|svg)(\?v=[0-9]\.[0-9]\.[0-9])?$/,
-        type: 'asset/resource'
-      },
-      {
-        test: /\.(mp4|webm)$/,
-        type: 'asset/resource'
-      },
-      {
-        test: /\.css$/,
-        exclude: /node_modules/,
-        use: [MiniCssExtractPlugin.loader, 'css-loader']
-      },
-      {
-        test: /\.(ts|tsx|js|jsx)$/,
-        exclude: /node_modules/,
-        use: 'babel-loader'
-      }
-    ]
-  },
-  plugins: [
-    new MiniCssExtractPlugin({
-      filename: 'style.css'
-    }),
-    new HTMLPlugin({
-      title: 'Fellyph Cintra - Developer Relations Advocate',
-      template: path.join(__dirname, 'app', 'html', 'template.html')
-    })
-  ],
-  devServer: {
-    static: {
-      directory: path.join(__dirname, dist)
+module.exports = (_env, { mode }) => {
+  const production = mode === 'production'
+  return {
+    mode,
+    devtool: production ? false : 'source-map',
+    entry: './app/assets/js/main.ts',
+    output: {
+      path: path.resolve(__dirname, 'build'),
+      publicPath: '',
+      filename: '[name]-[contenthash].js',
+      clean: true
     },
-    client: {
-      overlay: {
-        errors: true,
-        warnings: false
-      }
+    resolve: { extensions: ['.ts', '.tsx', '.js', '.jsx'] },
+    module: {
+      rules: [
+        { test: /\.(woff2|webp|mp4|webm)$/, type: 'asset/resource' },
+        { test: /\.css$/, use: [MiniCssExtractPlugin.loader, 'css-loader'] },
+        { test: /\.[jt]sx?$/, exclude: /node_modules/, use: 'babel-loader' }
+      ]
     },
-    hot: true,
-    historyApiFallback: true,
-    port: 3000
+    plugins: [
+      new MiniCssExtractPlugin({ filename: 'style-[contenthash].css' }),
+      new CopyPlugin({
+        patterns: [
+          'manifest.json',
+          'icon-*.png',
+          { from: 'node_modules/@fontsource-variable/space-grotesk/LICENSE', to: 'space-grotesk-license.txt' }
+        ]
+      }),
+      new HTMLPlugin({
+        title: 'Fellyph Cintra | Developer Relations Advocate',
+        template: path.join(__dirname, 'app', 'html', 'template.html')
+      }),
+      ...(production ? [new GenerateSW({
+        clientsClaim: true,
+        skipWaiting: true,
+        exclude: [/\.(?:mp4|webm|map|txt)$/]
+      })] : [])
+    ],
+    devServer: {
+      static: false,
+      client: { overlay: { errors: true, warnings: false } },
+      hot: true,
+      port: 3000
+    }
   }
 }

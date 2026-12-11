@@ -1,0 +1,46 @@
+:root {
+  color-scheme: dark;
+  --green: #5bec13;
+  --green-dark: #4bc410;
+  --moss: #2e3928;
+  --ink: #050804;
+  --ink-alt: #0a0f09;
+  --bone: #f6f8f6;
+  --bone-muted: #a8b4a8;
+  --accent: var(--green);
+  --accent-hover: var(--green-dark);
+  --accent-contrast: var(--ink);
+  --bg-page: var(--ink);
+  --surface-card: var(--ink-alt);
+  --surface-raised: #101710;
+  --text-strong: var(--bone);
+  --text-heading: var(--accent);
+  --text-body: #cdd5cc;
+  --text-muted: var(--bone-muted);
+  --border-subtle: var(--moss);
+  --border-default: #3b4a34;
+  --border-strong: #389109;
+  --success-soft: rgb(91 236 19 / 12%);
+  --crt-scanline: repeating-linear-gradient(0deg, rgb(0 0 0 / 15%) 0 1px, transparent 1px 2px);
+
+  --font-mono: ui-monospace, SFMono-Regular, 'SF Mono', Menlo, Consolas, 'Liberation Mono', monospace;
+  --font-primary: 'Space Grotesk Variable', var(--font-mono);
+  --text-xs: 0.75rem;
+  --text-sm: 0.875rem;
+  --text-base: 1rem;
+  --text-lg: 1.125rem;
+  --text-xl: 1.375rem;
+  --text-2xl-fluid: clamp(1.5rem, 1.2rem + 1.6vw, 2rem);
+  --text-3xl-fluid: clamp(2rem, 1.4rem + 3vw, 3rem);
+  --leading-tight: 1.2;
+  --leading-normal: 1.6;
+  --tracking-heading: 0.02em;
+  --tracking-wide: 0.05em;
+
+  --radius-sm: 6px;
+  --radius-md: 8px;
+  --radius-lg: 12px;
+  --container-max: 72rem;
+  --gutter: clamp(1.25rem, 5vw, 4rem);
+  --section-gap: clamp(3rem, 5vw, 4rem);
+}

@@ -22,60 +22,28 @@ export const YOUTUBE_FEED_URL = `https://api.rss2json.com/v1/api.json?rss_url=${
   `https://www.youtube.com/feeds/videos.xml?channel_id=${YOUTUBE_CHANNEL_ID}`
 )}`;
 
-interface WpMediaSize {
-  source_url?: string;
+function record(value: unknown): Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value)
+    ? (value as Record<string, unknown>)
+    : {};
 }
 
-interface WpFeaturedMedia {
-  source_url?: string;
-  alt_text?: string;
-  media_details?: {
-    sizes?: {
-      medium_large?: WpMediaSize;
-      medium?: WpMediaSize;
-    };
-  };
-}
-
-interface WpPostResponse {
-  id: number;
-  date: string;
-  link: string;
-  title?: { rendered?: string };
-  excerpt?: { rendered?: string };
-  _embedded?: {
-    'wp:featuredmedia'?: WpFeaturedMedia[];
-  };
-}
-
-interface Rss2JsonItem {
-  guid?: string;
-  title?: string;
-  link?: string;
-  pubDate?: string;
-  thumbnail?: string;
-}
-
-interface Rss2JsonResponse {
-  status?: string;
-  items?: Rss2JsonItem[];
-}
-
-export function htmlToPlainText(html: string): string {
-  if (!html) {
+export function htmlToPlainText(html: unknown): string {
+  if (typeof html !== 'string' || !html) {
     return '';
   }
 
-  if (typeof DOMParser !== 'undefined') {
-    const doc = new DOMParser().parseFromString(html, 'text/html');
-    return (doc.body.textContent ?? '').replace(/\s+/g, ' ').trim();
+  let text = html;
+  if (/[<&]/.test(html)) {
+    text = typeof DOMParser !== 'undefined'
+      ? new DOMParser().parseFromString(html, 'text/html').body.textContent ?? ''
+      : html.replace(/<[^>]*>/g, ' ');
   }
-
-  return html.replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').trim();
+  return text.replace(/\s+/g, ' ').trim();
 }
 
-export function isSafeHttpUrl(url: string | undefined): url is string {
-  if (!url) {
+export function isSafeHttpUrl(url: unknown): url is string {
+  if (typeof url !== 'string' || !url) {
     return false;
   }
   try {
@@ -86,22 +54,36 @@ export function isSafeHttpUrl(url: string | undefined): url is string {
   }
 }
 
+let dateFormatter: Intl.DateTimeFormat | undefined;
+
 export function formatPublishedDate(dateStr: string): string {
-  if (!dateStr) {
+  const day = dateStr.slice(0, 10);
+  const date = new Date(day);
+  if (Number.isNaN(date.getTime()) || date.toISOString().slice(0, 10) !== day) {
     return '';
   }
-  const normalized = dateStr.includes('T')
-    ? dateStr
-    : dateStr.replace(' ', 'T') + 'Z';
-  const date = new Date(normalized);
-  if (Number.isNaN(date.getTime())) {
-    return '';
-  }
-  return new Intl.DateTimeFormat('en-US', {
+  dateFormatter ??= new Intl.DateTimeFormat('en-US', {
     year: 'numeric',
     month: 'short',
     day: 'numeric',
-  }).format(date);
+    timeZone: 'UTC',
+  });
+  return dateFormatter.format(date);
+}
+
+function featuredImage(post: Record<string, unknown>) {
+  const images = record(post._embedded)['wp:featuredmedia'];
+  const media = record(Array.isArray(images) ? images[0] : undefined);
+  const details = record(media.media_details);
+  const sizes = record(details.sizes);
+  return {
+    thumbnailUrl: [
+      record(sizes.medium_large).source_url,
+      record(sizes.medium).source_url,
+      media.source_url,
+    ].find(isSafeHttpUrl),
+    thumbnailAlt: htmlToPlainText(media.alt_text),
+  };
 }
 
 export async function fetchBlogPosts(
@@ -112,44 +94,33 @@ export async function fetchBlogPosts(
   if (!response.ok) {
     throw new Error(`Blog API HTTP error: ${response.status}`);
   }
-
-  const data = (await response.json()) as WpPostResponse[];
+  const data: unknown = await response.json();
   if (!Array.isArray(data)) {
-    return [];
+    throw new Error('Invalid blog response');
   }
 
-  return data.slice(0, limit).reduce<FeedItem[]>((items, post) => {
-    if (!isSafeHttpUrl(post.link)) {
-      return items;
-    }
-    const title = htmlToPlainText(post.title?.rendered ?? '');
-    if (!title) {
-      return items;
-    }
+  const items: FeedItem[] = [];
+  for (const raw of data) {
+    if (items.length >= limit) break;
 
-    const media = post._embedded?.['wp:featuredmedia']?.[0];
-    const candidateThumb =
-      media?.media_details?.sizes?.medium_large?.source_url ??
-      media?.media_details?.sizes?.medium?.source_url ??
-      media?.source_url;
-    const thumbnailUrl = isSafeHttpUrl(candidateThumb)
-      ? candidateThumb
-      : undefined;
-    const thumbnailAlt = htmlToPlainText(media?.alt_text ?? '') || title;
-    const excerpt = htmlToPlainText(post.excerpt?.rendered ?? '') || undefined;
+    const post = record(raw);
+    if (typeof post.id !== 'number' || !isSafeHttpUrl(post.link)) continue;
+    const title = htmlToPlainText(record(post.title).rendered);
+    if (!title) continue;
 
+    const image = featuredImage(post);
     items.push({
       id: `blog-${post.id}`,
       kind: 'blog',
       title,
       url: post.link,
-      publishedAt: post.date ?? '',
-      thumbnailUrl,
-      thumbnailAlt,
-      excerpt,
+      publishedAt: typeof post.date === 'string' ? post.date : '',
+      thumbnailUrl: image.thumbnailUrl,
+      thumbnailAlt: image.thumbnailAlt || title,
+      excerpt: htmlToPlainText(record(post.excerpt).rendered) || undefined,
     });
-    return items;
-  }, []);
+  }
+  return items;
 }
 
 export async function fetchYouTubeVideos(
@@ -160,34 +131,29 @@ export async function fetchYouTubeVideos(
   if (!response.ok) {
     throw new Error(`YouTube feed HTTP error: ${response.status}`);
   }
-
-  const data = (await response.json()) as Rss2JsonResponse;
+  const data = record(await response.json());
   if (data.status !== 'ok' || !Array.isArray(data.items)) {
-    return [];
+    throw new Error('Invalid YouTube feed response');
   }
 
-  return data.items.slice(0, limit).reduce<FeedItem[]>((items, entry, index) => {
-    if (!isSafeHttpUrl(entry.link)) {
-      return items;
-    }
-    const title = htmlToPlainText(entry.title ?? '');
-    if (!title) {
-      return items;
-    }
+  const items: FeedItem[] = [];
+  for (const raw of data.items) {
+    if (items.length >= limit) break;
 
-    const thumbnailUrl = isSafeHttpUrl(entry.thumbnail)
-      ? entry.thumbnail
-      : undefined;
+    const entry = record(raw);
+    if (!isSafeHttpUrl(entry.link)) continue;
+    const title = htmlToPlainText(entry.title);
+    if (!title) continue;
 
     items.push({
-      id: entry.guid || `yt-${index}`,
+      id: typeof entry.guid === 'string' && entry.guid ? entry.guid : entry.link,
       kind: 'youtube',
       title,
       url: entry.link,
-      publishedAt: entry.pubDate ?? '',
-      thumbnailUrl,
+      publishedAt: typeof entry.pubDate === 'string' ? entry.pubDate : '',
+      thumbnailUrl: isSafeHttpUrl(entry.thumbnail) ? entry.thumbnail : undefined,
       thumbnailAlt: title,
     });
-    return items;
-  }, []);
+  }
+  return items;
 }
