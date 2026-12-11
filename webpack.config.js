@@ -54,7 +54,7 @@ module.exports = {
       filename: 'style.css'
     }),
     new HTMLPlugin({
-      title: 'Fellyph Cintra - Front-end Developer',
+      title: 'Fellyph Cintra - Developer Relations Advocate',
       template: path.join(__dirname, 'app', 'html', 'template.html')
     })
   ],

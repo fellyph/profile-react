@@ -261,15 +261,17 @@ a {
 }
 
 .skills {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.45rem;
+  list-style: none;
   padding: 0;
   margin: 0;
 
   & .skill {
     background: var(--secondary);
     color: var(--primary);
-    display: inline-block;
-    padding: 0.3em;
-    margin-inline-end: 0.3em;
+    padding: 0.3em 0.5em;
     font-style: italic;
   }
 }
