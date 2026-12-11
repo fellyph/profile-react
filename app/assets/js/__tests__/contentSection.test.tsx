@@ -25,9 +25,7 @@ describe('ContentSection Component', () => {
           sectionId="blog-heading"
           moreHref="https://blog.fellyph.com.br/"
           moreLabel="Visit blog"
-          items={[]}
-          isLoading
-          hasError={false}
+          load={() => new Promise(() => {})}
           emptyMessage="No posts."
         />
       );
@@ -35,42 +33,41 @@ describe('ContentSection Component', () => {
 
     const status = component!.root.findByProps({ role: 'status' });
     expect(status.children.join('')).toContain('Loading latest blog posts');
+    act(() => component!.unmount());
   });
 
-  it('renders fallback message and external link on error', () => {
+  it('renders fallback message and external link on error', async () => {
+    const logError = jest.spyOn(console, 'error').mockImplementation(() => {});
     let component: renderer.ReactTestRenderer;
-    act(() => {
+    await act(async () => {
       component = renderer.create(
         <ContentSection
           title="Latest YouTube Videos"
           sectionId="yt-heading"
           moreHref="https://www.youtube.com/@FellyphCintra"
           moreLabel="Visit channel"
-          items={[]}
-          isLoading={false}
-          hasError
+          load={() => Promise.reject(new Error('Network failure'))}
           emptyMessage="No videos."
         />
       );
     });
 
+    logError.mockRestore();
     const links = component!.root.findAllByType('a');
     expect(links).toHaveLength(2);
     expect(links[1].props.href).toBe('https://www.youtube.com/@FellyphCintra');
   });
 
-  it('renders cards with lazy images, stretched card links, excerpts, and dates', () => {
+  it('renders cards with lazy images, stretched card links, excerpts, and dates', async () => {
     let component: renderer.ReactTestRenderer;
-    act(() => {
+    await act(async () => {
       component = renderer.create(
         <ContentSection
           title="Latest Blog Posts"
           sectionId="blog-heading"
           moreHref="https://blog.fellyph.com.br/"
           moreLabel="Visit blog"
-          items={sampleItems}
-          isLoading={false}
-          hasError={false}
+          load={async () => sampleItems}
           emptyMessage="No posts."
         />
       );

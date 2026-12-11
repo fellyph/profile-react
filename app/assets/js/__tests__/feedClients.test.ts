@@ -34,8 +34,10 @@ describe('feedClients', () => {
 
     it('formats ISO and RSS pubDate timestamps safely', () => {
       expect(formatPublishedDate('2026-12-09T16:49:00')).toMatch(/Dec 9, 2026/);
+      expect(formatPublishedDate('2026-12-09T00:01:00')).toMatch(/Dec 9, 2026/);
       expect(formatPublishedDate('2026-12-08 18:00:35')).toMatch(/Dec 8, 2026/);
       expect(formatPublishedDate('invalid-date')).toBe('');
+      expect(formatPublishedDate('2026-02-31T12:00:00')).toBe('');
     });
   });
 
@@ -98,6 +100,22 @@ describe('feedClients', () => {
       ]);
     });
 
+    it('skips invalid blog entries without losing the next usable post', async () => {
+      global.fetch = jest.fn().mockResolvedValue({
+        ok: true,
+        json: async () => [
+          null,
+          { id: 8, link: ['https://example.com/'], title: { rendered: 'Bad URL' } },
+          { id: 9, link: 'https://example.com/', title: { rendered: {} } },
+          { id: 10, link: 'https://example.com/valid', title: { rendered: 'Post' }, date: 42 },
+        ],
+      });
+
+      await expect(fetchBlogPosts()).resolves.toMatchObject([
+        { id: 'blog-10', title: 'Post', publishedAt: '' },
+      ]);
+    });
+
     it('throws on non-OK HTTP response', async () => {
       global.fetch = jest.fn().mockResolvedValue({
         ok: false,
@@ -147,13 +165,39 @@ describe('feedClients', () => {
       ]);
     });
 
-    it('returns empty array when RSS2JSON status is not ok', async () => {
+    it('preserves valid videos when neighboring entries are malformed', async () => {
+      global.fetch = jest.fn().mockResolvedValue({
+        ok: true,
+        json: async () => ({
+          status: 'ok',
+          items: [
+            null,
+            { title: ['Invalid title'], link: 'https://example.org/' },
+            { title: 'Invalid URL', link: ['https://example.org/'] },
+            { title: 'Video', link: 'https://example.org/video', pubDate: 42, thumbnail: {} },
+          ],
+        }),
+      });
+      await expect(fetchYouTubeVideos()).resolves.toMatchObject([
+        { title: 'Video', publishedAt: '', thumbnailUrl: undefined },
+      ]);
+    });
+
+    it('treats a failed RSS2JSON status as an error even on HTTP 200', async () => {
       global.fetch = jest.fn().mockResolvedValue({
         ok: true,
         status: 200,
         json: () => Promise.resolve({ status: 'error', items: [] }),
       }) as unknown as typeof fetch;
 
+      await expect(fetchYouTubeVideos()).rejects.toThrow();
+    });
+
+    it('returns an empty list for a successful, empty channel', async () => {
+      global.fetch = jest.fn().mockResolvedValue({
+        ok: true,
+        json: async () => ({ status: 'ok', items: [] }),
+      });
       await expect(fetchYouTubeVideos()).resolves.toEqual([]);
     });
   });
