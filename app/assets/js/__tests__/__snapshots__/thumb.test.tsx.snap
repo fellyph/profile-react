@@ -6,6 +6,8 @@ exports[`Thumb Component should match snapshot 1`] = `
 >
   <img
     alt="Test image description"
+    decoding="async"
+    loading="lazy"
     src="https://example.com/image.jpg"
   />
 </figure>

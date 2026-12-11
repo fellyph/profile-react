@@ -63,6 +63,15 @@ describe('Thumb Component', () => {
     expect(tree).not.toBeNull();
   });
 
+  it('should render an image with lazy loading and async decoding', () => {
+    const component = renderer.create(<Thumb {...defaultProps} />);
+    const tree = component.toJSON() as renderer.ReactTestRendererJSON;
+
+    const img = tree.children![0] as renderer.ReactTestRendererJSON;
+    expect(img.props.loading).toBe('lazy');
+    expect(img.props.decoding).toBe('async');
+  });
+
   it('should match snapshot', () => {
     const component = renderer.create(<Thumb {...defaultProps} />);
     const tree = component.toJSON();

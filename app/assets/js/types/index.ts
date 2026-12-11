@@ -26,8 +26,3 @@ export interface PortfolioItemProps {
 export interface PortfolioListProps {
   jobs?: Job[];
 }
-
-export interface AppState {
-  jobs: Job[];
-  source: string;
-}

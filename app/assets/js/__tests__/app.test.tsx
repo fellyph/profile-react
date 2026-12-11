@@ -1,6 +1,5 @@
 import renderer, { act } from 'react-test-renderer';
 import App from '../app';
-import axios from 'axios';
 import { Job } from '../types';
 
 jest.mock('../portfolio/portfolioList', () => {
@@ -10,6 +9,15 @@ jest.mock('../portfolio/portfolioList', () => {
     );
   };
 });
+
+const PORTFOLIO_ENDPOINT = 'https://blog.fellyph.com.br/wp-json/wp/v2/portfolio';
+
+const createMockResponse = (data: Job[], ok = true, status = 200) =>
+  ({
+    ok,
+    status,
+    json: jest.fn().mockResolvedValue(data),
+  }) as unknown as Response;
 
 describe('App Component', () => {
   const mockPortfolioData: Job[] = [
@@ -27,11 +35,18 @@ describe('App Component', () => {
     },
   ];
 
+  let originalFetch: typeof global.fetch;
+  let mockFetch: jest.Mock;
+
   beforeEach(() => {
-    jest.clearAllMocks();
-    (axios.get as jest.Mock).mockImplementation(() =>
-      Promise.resolve({ data: mockPortfolioData })
-    );
+    originalFetch = global.fetch;
+    mockFetch = jest.fn(() => Promise.resolve(createMockResponse(mockPortfolioData)));
+    global.fetch = mockFetch;
+  });
+
+  afterEach(() => {
+    global.fetch = originalFetch;
+    jest.restoreAllMocks();
   });
 
   it('should render without crashing', () => {
@@ -41,6 +56,9 @@ describe('App Component', () => {
     });
     const tree = component!.toJSON();
     expect(tree).not.toBeNull();
+    act(() => {
+      component!.unmount();
+    });
   });
 
   it('should initialize with empty jobs array', () => {
@@ -52,17 +70,24 @@ describe('App Component', () => {
 
     const passedJobs = JSON.parse(tree.props['data-jobs']);
     expect(passedJobs).toEqual([]);
+    act(() => {
+      component!.unmount();
+    });
   });
 
   it('should fetch portfolio data on mount', () => {
+    let component: renderer.ReactTestRenderer;
     act(() => {
-      renderer.create(<App />);
+      component = renderer.create(<App />);
     });
 
-    expect(axios.get).toHaveBeenCalledTimes(1);
-    expect(axios.get).toHaveBeenCalledWith(
-      'https://blog.fellyph.com.br/wp-json/wp/v2/portfolio'
-    );
+    expect(mockFetch).toHaveBeenCalledTimes(1);
+    expect(mockFetch).toHaveBeenCalledWith(PORTFOLIO_ENDPOINT, {
+      signal: expect.any(AbortSignal),
+    });
+    act(() => {
+      component!.unmount();
+    });
   });
 
   it('should render PortfolioList component', () => {
@@ -73,13 +98,15 @@ describe('App Component', () => {
     const tree = component!.toJSON() as renderer.ReactTestRendererJSON;
 
     expect(tree.props['data-testid']).toBe('mock-portfolio-list');
+    act(() => {
+      component!.unmount();
+    });
   });
 
   it('should update with fetched data', async () => {
     let component: renderer.ReactTestRenderer;
     await act(async () => {
       component = renderer.create(<App />);
-      await Promise.resolve();
     });
 
     const tree = component!.toJSON() as renderer.ReactTestRendererJSON;
@@ -87,39 +114,80 @@ describe('App Component', () => {
     expect(passedJobs).toEqual(mockPortfolioData);
   });
 
-  it('should handle API errors gracefully', async () => {
+  it('should handle network errors gracefully', async () => {
     const consoleError = jest.spyOn(console, 'error').mockImplementation(() => {});
-    (axios.get as jest.Mock).mockImplementation(() =>
-      Promise.reject(new Error('Network error'))
-    );
+    mockFetch.mockImplementation(() => Promise.reject(new Error('Network error')));
 
     let component: renderer.ReactTestRenderer;
     await act(async () => {
       component = renderer.create(<App />);
-      await Promise.resolve();
     });
 
     const tree = component!.toJSON() as renderer.ReactTestRendererJSON;
     const passedJobs = JSON.parse(tree.props['data-jobs']);
     expect(passedJobs).toEqual([]);
+    expect(consoleError).toHaveBeenCalledTimes(1);
+  });
 
-    consoleError.mockRestore();
+  it('should handle non-OK HTTP responses gracefully', async () => {
+    const consoleError = jest.spyOn(console, 'error').mockImplementation(() => {});
+    mockFetch.mockImplementation(() =>
+      Promise.resolve(createMockResponse([], false, 404))
+    );
+
+    let component: renderer.ReactTestRenderer;
+    await act(async () => {
+      component = renderer.create(<App />);
+    });
+
+    const tree = component!.toJSON() as renderer.ReactTestRendererJSON;
+    const passedJobs = JSON.parse(tree.props['data-jobs']);
+    expect(passedJobs).toEqual([]);
+    expect(consoleError).toHaveBeenCalledTimes(1);
   });
 
   it('should handle empty API response', async () => {
-    (axios.get as jest.Mock).mockImplementation(() =>
-      Promise.resolve({ data: [] })
-    );
+    mockFetch.mockImplementation(() => Promise.resolve(createMockResponse([])));
 
     let component: renderer.ReactTestRenderer;
     await act(async () => {
       component = renderer.create(<App />);
-      await Promise.resolve();
     });
 
     const tree = component!.toJSON() as renderer.ReactTestRendererJSON;
     const passedJobs = JSON.parse(tree.props['data-jobs']);
     expect(passedJobs).toEqual([]);
+  });
+
+  it('should abort in-flight fetch on unmount without logging an error', async () => {
+    const consoleError = jest.spyOn(console, 'error').mockImplementation(() => {});
+    let capturedSignal: AbortSignal | undefined;
+
+    mockFetch.mockImplementation((_url: string, options?: RequestInit) => {
+      capturedSignal = options?.signal ?? undefined;
+      return new Promise((_resolve, reject) => {
+        capturedSignal?.addEventListener('abort', () => {
+          const abortError = new Error('The operation was aborted.');
+          abortError.name = 'AbortError';
+          reject(abortError);
+        });
+      });
+    });
+
+    let component: renderer.ReactTestRenderer;
+    act(() => {
+      component = renderer.create(<App />);
+    });
+
+    expect(capturedSignal).toBeDefined();
+    expect(capturedSignal!.aborted).toBe(false);
+
+    await act(async () => {
+      component!.unmount();
+    });
+
+    expect(capturedSignal!.aborted).toBe(true);
+    expect(consoleError).not.toHaveBeenCalled();
   });
 
   it('should match snapshot with initial state', () => {
@@ -129,32 +197,50 @@ describe('App Component', () => {
     });
     const tree = component!.toJSON();
     expect(tree).toMatchSnapshot();
+    act(() => {
+      component!.unmount();
+    });
   });
 });
 
 describe('App Component - API Integration', () => {
+  let originalFetch: typeof global.fetch;
+  let mockFetch: jest.Mock;
+
   beforeEach(() => {
-    jest.clearAllMocks();
-    (axios.get as jest.Mock).mockImplementation(() =>
-      Promise.resolve({ data: [] })
-    );
+    originalFetch = global.fetch;
+    mockFetch = jest.fn(() => Promise.resolve(createMockResponse([])));
+    global.fetch = mockFetch;
+  });
+
+  afterEach(() => {
+    global.fetch = originalFetch;
+    jest.restoreAllMocks();
   });
 
   it('should call correct endpoint', () => {
+    let component: renderer.ReactTestRenderer;
     act(() => {
-      renderer.create(<App />);
+      component = renderer.create(<App />);
     });
 
-    expect(axios.get).toHaveBeenCalledWith(
-      'https://blog.fellyph.com.br/wp-json/wp/v2/portfolio'
-    );
+    expect(mockFetch).toHaveBeenCalledWith(PORTFOLIO_ENDPOINT, {
+      signal: expect.any(AbortSignal),
+    });
+    act(() => {
+      component!.unmount();
+    });
   });
 
   it('should only make one API call on mount', () => {
+    let component: renderer.ReactTestRenderer;
     act(() => {
-      renderer.create(<App />);
+      component = renderer.create(<App />);
     });
 
-    expect(axios.get).toHaveBeenCalledTimes(1);
+    expect(mockFetch).toHaveBeenCalledTimes(1);
+    act(() => {
+      component!.unmount();
+    });
   });
 });

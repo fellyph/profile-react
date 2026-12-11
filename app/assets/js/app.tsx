@@ -1,41 +1,44 @@
-import { Component } from 'react';
-import axios from 'axios';
+import { useEffect, useState } from 'react';
 import PortfolioList from './portfolio/portfolioList';
-import { AppState, Job } from './types';
+import { Job } from './types';
 
-class App extends Component<object, AppState> {
-  private _isMounted: boolean;
+const PORTFOLIO_ENDPOINT = 'https://blog.fellyph.com.br/wp-json/wp/v2/portfolio';
 
-  constructor(props: object) {
-    super(props);
-    this._isMounted = false;
-    this.state = {
-      jobs: [],
-      source: 'https://blog.fellyph.com.br/wp-json/wp/v2/portfolio',
-    };
-  }
+const App = () => {
+  const [jobs, setJobs] = useState<Job[]>([]);
 
-  componentDidMount() {
-    this._isMounted = true;
-    axios
-      .get<Job[]>(this.state.source)
-      .then((result) => {
-        if (this._isMounted) {
-          this.setState({ jobs: result.data });
+  useEffect(() => {
+    const controller = new AbortController();
+
+    fetch(PORTFOLIO_ENDPOINT, { signal: controller.signal })
+      .then((response) => {
+        if (!response.ok) {
+          throw new Error(`HTTP error: ${response.status}`);
+        }
+        return response.json() as Promise<Job[]>;
+      })
+      .then((data) => {
+        if (!controller.signal.aborted) {
+          setJobs(data);
         }
       })
-      .catch((error) => {
+      .catch((error: unknown) => {
+        if (
+          (error instanceof Error ||
+            (typeof DOMException !== 'undefined' && error instanceof DOMException)) &&
+          error.name === 'AbortError'
+        ) {
+          return;
+        }
         console.error('Failed to fetch portfolio data:', error);
       });
-  }
 
-  componentWillUnmount() {
-    this._isMounted = false;
-  }
+    return () => {
+      controller.abort();
+    };
+  }, []);
 
-  render() {
-    return <PortfolioList jobs={this.state.jobs} />;
-  }
-}
+  return <PortfolioList jobs={jobs} />;
+};
 
 export default App;
