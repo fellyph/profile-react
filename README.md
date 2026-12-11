@@ -1,1 +1,29 @@
-#profile-react
+# Fellyph Cintra’s profile
+
+A React and TypeScript profile with an ASCII sunset, a globe of conference talks, and independent WordPress and YouTube feeds.
+
+## Run locally
+
+Use Node.js 24 and npm to match CI. Run `npm ci`, then `npm start` and open [localhost:3000](http://localhost:3000). No API keys are required.
+
+| Command | Purpose |
+| --- | --- |
+| `npm run typecheck` | Check application and test types |
+| `npm test -- --runInBand` | Run the Jest suite |
+| `TZ=Asia/Tokyo npm test -- --runInBand` | Check calendar dates across the UTC day boundary |
+| `npm test -- --coverage` | Generate a report in `coverage/` |
+| `npm run build` | Generate the static site in `build/` |
+
+## Update the profile
+
+- Edit the biography, links and skills in `app/html/template.html`.
+- Edit the Terminal colors, typography and spacing in `app/assets/css/tokens.css`. The build bundles Space Grotesk through Fontsource.
+- Add an entry to `app/assets/js/globe/talksData.ts` for each talk. The first entry is selected on load.
+- Set feed URLs in `app/assets/js/feeds/feedClients.ts`. Each section gives its provider 10 seconds to respond and links to the source if the request fails.
+- Keep the video formats and static ASCII poster in `app/assets/video/` together. The poster appears while the video loads, when playback fails and when a visitor prefers reduced motion.
+
+## Check the production build
+
+Run `npm run build` and serve the contents of `build/` over HTTPS or localhost. For example, run `python3 -m http.server 8080 --bind 127.0.0.1 --directory build` and open [localhost:8080](http://localhost:8080).
+
+The production service worker caches the page, scripts, styles, fonts, icons and static poster. Reload offline after the first visit to check the fallback. Video playback and fresh feed content require a network connection.

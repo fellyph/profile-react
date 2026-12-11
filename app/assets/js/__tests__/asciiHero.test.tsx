@@ -5,6 +5,7 @@ describe('AsciiHero Component', () => {
   const originalMatchMedia = window.matchMedia;
 
   const mockMatchMedia = (reducedMotion: boolean) => {
+    const preference = new EventTarget();
     Object.defineProperty(window, 'matchMedia', {
       writable: true,
       value: jest.fn().mockImplementation((query: string) => ({
@@ -13,11 +14,15 @@ describe('AsciiHero Component', () => {
         onchange: null,
         addListener: jest.fn(),
         removeListener: jest.fn(),
-        addEventListener: jest.fn(),
-        removeEventListener: jest.fn(),
-        dispatchEvent: jest.fn(),
+        addEventListener: preference.addEventListener.bind(preference),
+        removeEventListener: preference.removeEventListener.bind(preference),
       })),
     });
+    return (matches: boolean) => {
+      act(() => {
+        preference.dispatchEvent(Object.assign(new Event('change'), { matches }));
+      });
+    };
   };
 
   beforeEach(() => {
@@ -83,7 +88,7 @@ describe('AsciiHero Component', () => {
     expect(button.props['aria-pressed']).toBe(false);
   });
 
-  it('starts paused when prefers-reduced-motion: reduce is enabled', () => {
+  it('defers video sources with reduced motion until Play is pressed', () => {
     mockMatchMedia(true);
 
     let component: renderer.ReactTestRenderer;
@@ -94,6 +99,111 @@ describe('AsciiHero Component', () => {
     const button = component!.root.findByType('button');
     expect(button.props['aria-label']).toBe('Play ASCII animation');
     expect(button.props['aria-pressed']).toBe(true);
+    expect(component!.root.findAllByType('source')).toHaveLength(0);
+    act(() => button.props.onClick());
+    expect(component!.root.findAllByType('source')).toHaveLength(2);
+    act(() => component!.unmount());
+  });
+
+  it('respects motion changes without overriding a manual pause', () => {
+    const setReduced = mockMatchMedia(false);
+    let component: renderer.ReactTestRenderer;
+    act(() => {
+      component = renderer.create(<AsciiHero />);
+    });
+    const button = component!.root.findByType('button');
+    setReduced(true);
+    expect(button.props['aria-label']).toBe('Play ASCII animation');
+    setReduced(false);
+    expect(button.props['aria-label']).toBe('Pause ASCII animation');
+    act(() => button.props.onClick());
+    setReduced(true);
+    setReduced(false);
+    expect(button.props['aria-label']).toBe('Play ASCII animation');
+    act(() => component!.unmount());
+  });
+
+  function mountWithVideo(video: HTMLVideoElement) {
+    let component: renderer.ReactTestRenderer;
+    act(() => {
+      component = renderer.create(<AsciiHero />, {
+        createNodeMock: ({ type }) => {
+          if (type === 'video') return video;
+          if (type === 'div') return document.createElement('div');
+          return null;
+        },
+      });
+    });
+    return component!;
+  }
+
+  it('resumes when visible even if an earlier play request was interrupted', async () => {
+    const video = document.createElement('video');
+    let interrupt!: () => void;
+    const play = jest.spyOn(video, 'play').mockImplementationOnce(
+      () => new Promise<void>((_, reject) => {
+        interrupt = () => reject(new DOMException('Interrupted', 'AbortError'));
+      })
+    );
+    const hidden = jest.spyOn(document, 'hidden', 'get');
+    const changeVisibility = (value: boolean) => {
+      hidden.mockReturnValue(value);
+      act(() => {
+        document.dispatchEvent(new Event('visibilitychange'));
+      });
+    };
+    const component = mountWithVideo(video);
+    changeVisibility(false);
+    expect(play).toHaveBeenCalledTimes(1);
+    changeVisibility(true);
+    expect(video.pause).toHaveBeenCalledTimes(1);
+    changeVisibility(false);
+    await act(async () => interrupt());
+    expect(play).toHaveBeenCalledTimes(2);
+    expect(component.root.findByType('button').props['aria-label']).toBe(
+      'Pause ASCII animation'
+    );
+    act(() => component.unmount());
+  });
+
+  it('lets the viewer retry when the browser blocks autoplay', async () => {
+    const video = document.createElement('video');
+    const play = jest.spyOn(video, 'play').mockRejectedValueOnce(
+      new DOMException('Autoplay blocked', 'NotAllowedError')
+    );
+    const component = mountWithVideo(video);
+    await act(async () => {});
+    const button = component.root.findByType('button');
+    expect(button.props['aria-label']).toBe('Play ASCII animation');
+    act(() => button.props.onClick());
+    expect(play).toHaveBeenCalledTimes(2);
+    expect(button.props['aria-label']).toBe('Pause ASCII animation');
+    act(() => component.unmount());
+  });
+
+  it('uses decoded frames and stops scheduling them after the final source fails', () => {
+    const video = document.createElement('video');
+    const frame = jest.fn().mockReturnValue(31);
+    const cancel = jest.fn();
+    video.requestVideoFrameCallback = frame;
+    video.cancelVideoFrameCallback = cancel;
+    const raf = jest.spyOn(window, 'requestAnimationFrame');
+    const component = mountWithVideo(video);
+    expect(frame).toHaveBeenCalledTimes(1);
+    expect(raf).not.toHaveBeenCalled();
+    const sources = component.root.findAllByType('source');
+    act(() => {
+      component.root.findByType('video').props.onError({
+        target: sources[0],
+        currentTarget: video,
+      });
+    });
+    expect(component.root.findAllByType('button')).toHaveLength(1);
+    act(() => sources[1].props.onError());
+    expect(cancel).toHaveBeenCalledWith(31);
+    expect(video.pause).toHaveBeenCalled();
+    expect(component.root.findAllByType('button')).toHaveLength(0);
+    act(() => component.unmount());
   });
 
   it('caches canvas contexts, skips duplicate video timestamps, and forces redraw on seek or prop changes', () => {

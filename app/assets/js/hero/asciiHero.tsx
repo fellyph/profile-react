@@ -30,12 +30,8 @@ export interface AsciiHeroProps {
 const DEFAULT_TARGET_FPS = 20;
 const DEFAULT_FOCAL_Y = 0.48;
 
-function getReducedMotionPreference(): boolean {
-  if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') {
-    return false;
-  }
-  return window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-}
+type Playback = 'playing' | 'paused' | 'reduced' | 'failed';
+const MOTION_QUERY = '(prefers-reduced-motion: reduce)';
 
 export function AsciiHero({
   mp4Src = meiaPraiaMp4,
@@ -44,8 +40,18 @@ export function AsciiHero({
   focalY = DEFAULT_FOCAL_Y,
   ramp = ASCII_RAMP,
 }: AsciiHeroProps) {
-  const [isPlaying, setIsPlaying] = useState<boolean>(
-    () => !getReducedMotionPreference()
+  const [playback, setPlayback] = useState<Playback>(() =>
+    typeof window !== 'undefined' && window.matchMedia?.(MOTION_QUERY).matches
+      ? 'reduced'
+      : 'playing'
+  );
+  const isPlaying = playback === 'playing';
+  const hasVideo = isPlaying || playback === 'paused';
+  const [visible, setVisible] = useState(
+    () =>
+      typeof IntersectionObserver === 'undefined' &&
+      typeof document !== 'undefined' &&
+      !document.hidden
   );
   const [isReady, setIsReady] = useState<boolean>(false);
 
@@ -62,18 +68,37 @@ export function AsciiHero({
     width: 0,
     height: 0,
   });
-  const rafIdRef = useRef<number | null>(null);
-  const lastFrameTimeRef = useRef<number>(0);
   const lastVideoTimeRef = useRef<number | null>(null);
 
-  const isReadyRef = useRef<boolean>(false);
-  const isPlayingRef = useRef<boolean>(isPlaying);
-  const isInViewRef = useRef<boolean>(true);
-  const isDocVisibleRef = useRef<boolean>(true);
+  useEffect(() => {
+    const media = window.matchMedia?.(MOTION_QUERY);
+    const onMotionChange = ({ matches }: MediaQueryListEvent) => {
+      setPlayback((mode) => {
+        if (mode === 'paused' || mode === 'failed') return mode;
+        return matches ? 'reduced' : 'playing';
+      });
+    };
+    media?.addEventListener?.('change', onMotionChange);
+    return () => media?.removeEventListener?.('change', onMotionChange);
+  }, []);
 
   useEffect(() => {
-    isPlayingRef.current = isPlaying;
-  }, [isPlaying]);
+    let inView = typeof IntersectionObserver === 'undefined';
+    const syncVisibility = () => setVisible(inView && !document.hidden);
+    let observer: IntersectionObserver | undefined;
+    if (!inView && containerRef.current) {
+      observer = new IntersectionObserver((entries) => {
+        inView = entries[entries.length - 1].isIntersecting;
+        syncVisibility();
+      });
+      observer.observe(containerRef.current);
+    }
+    document.addEventListener('visibilitychange', syncVisibility);
+    return () => {
+      observer?.disconnect();
+      document.removeEventListener('visibilitychange', syncVisibility);
+    };
+  }, []);
 
   const getDisplayCtx = useCallback(
     (canvas: HTMLCanvasElement): CanvasRenderingContext2D | null => {
@@ -87,7 +112,7 @@ export function AsciiHero({
   );
 
   const drawFrame = useCallback(
-    (force = false) => {
+    (force = false, mediaTime?: number) => {
       const video = videoRef.current;
       const canvas = canvasRef.current;
       const grid = gridRef.current;
@@ -103,11 +128,18 @@ export function AsciiHero({
         video.videoWidth === 0 ||
         video.videoHeight === 0
       ) {
-        return false;
+        return;
       }
 
-      if (!force && lastVideoTimeRef.current === video.currentTime) {
-        return false;
+      const timestamp = mediaTime ?? video.currentTime;
+      const previous = lastVideoTimeRef.current;
+      const fps = Math.max(1, targetFps);
+      if (
+        !force &&
+        previous !== null &&
+        Math.round(previous * fps) === Math.round(timestamp * fps)
+      ) {
+        return;
       }
 
       let sampler = samplerCanvasRef.current;
@@ -131,7 +163,7 @@ export function AsciiHero({
 
       const displayCtx = getDisplayCtx(canvas);
       if (!samplerCtx || !displayCtx) {
-        return false;
+        return;
       }
 
       let cachedCrop = cropCacheRef.current;
@@ -182,222 +214,130 @@ export function AsciiHero({
         height,
         ramp
       );
-      lastVideoTimeRef.current = video.currentTime;
-      if (!isReadyRef.current) {
-        isReadyRef.current = true;
-        setIsReady(true);
-      }
-      return true;
+      if (previous === null) setIsReady(true);
+      lastVideoTimeRef.current = timestamp;
     },
-    [focalY, getDisplayCtx, ramp]
+    [focalY, getDisplayCtx, ramp, targetFps]
   );
 
-  const stopLoop = useCallback(() => {
-    if (rafIdRef.current !== null) {
-      cancelAnimationFrame(rafIdRef.current);
-      rafIdRef.current = null;
-    }
-  }, []);
-
-  const syncPlayback = useCallback(() => {
-    const video = videoRef.current;
-    const shouldRun =
-      isPlayingRef.current && isInViewRef.current && isDocVisibleRef.current;
-
-    if (!shouldRun) {
-      stopLoop();
-      if (video && !video.paused) {
-        video.pause();
-      }
+  useEffect(() => {
+    if (!hasVideo) {
+      setIsReady(false);
+      lastVideoTimeRef.current = null;
       return;
     }
-
-    if (video) {
-      video.muted = true;
-      const playPromise = video.play();
-      if (playPromise && typeof playPromise.catch === 'function') {
-        playPromise.catch(() => {
-          isPlayingRef.current = false;
-          setIsPlaying(false);
-          stopLoop();
-          drawFrame(true);
-        });
-      }
-    }
-
-    if (rafIdRef.current === null) {
-      const frameInterval = 1000 / Math.max(1, targetFps);
-      const tick = (now: number) => {
-        if (
-          !isPlayingRef.current ||
-          !isInViewRef.current ||
-          !isDocVisibleRef.current
-        ) {
-          rafIdRef.current = null;
-          return;
-        }
-
-        if (now - lastFrameTimeRef.current >= frameInterval) {
-          lastFrameTimeRef.current = now;
-          drawFrame(false);
-        }
-
-        rafIdRef.current = requestAnimationFrame(tick);
-      };
-
-      rafIdRef.current = requestAnimationFrame(tick);
-    }
-  }, [drawFrame, stopLoop, targetFps]);
-
-  const updateCanvasSize = useCallback(() => {
     const container = containerRef.current;
     const canvas = canvasRef.current;
-    if (!container || !canvas) {
-      return;
-    }
+    const video = videoRef.current;
+    if (!visible || !container || !canvas || !video) return;
 
-    const rect = container.getBoundingClientRect();
-    const width = Math.max(1, Math.round(rect.width));
-    const height = Math.max(1, Math.round(rect.height));
+    const resize = () => {
+      const rect = container.getBoundingClientRect();
+      const width = Math.max(1, Math.round(rect.width));
+      const height = Math.max(1, Math.round(rect.height));
+      const dpr = Math.min(window.devicePixelRatio || 1, 2);
+      const pixelWidth = Math.round(width * dpr);
+      const pixelHeight = Math.round(height * dpr);
+      if (
+        gridRef.current &&
+        canvas.width === pixelWidth &&
+        canvas.height === pixelHeight &&
+        sizeRef.current.width === width &&
+        sizeRef.current.height === height
+      ) {
+        return;
+      }
 
-    const dpr = Math.min(window.devicePixelRatio || 1, 2);
-    canvas.width = Math.round(width * dpr);
-    canvas.height = Math.round(height * dpr);
+      canvas.width = pixelWidth;
+      canvas.height = pixelHeight;
+      getDisplayCtx(canvas)?.setTransform(dpr, 0, 0, dpr, 0, 0);
+      sizeRef.current = { width, height };
+      gridRef.current = computeGridDimensions(width, height);
+      drawFrame(true);
+    };
 
-    const ctx = getDisplayCtx(canvas);
-    if (ctx && typeof ctx.setTransform === 'function') {
-      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-    }
+    gridRef.current = null;
+    resize();
+    const observer = typeof ResizeObserver !== 'undefined'
+      ? new ResizeObserver(resize)
+      : null;
+    if (observer) observer.observe(container);
+    else window.addEventListener('resize', resize);
 
-    sizeRef.current = { width, height };
-    gridRef.current = computeGridDimensions(width, height);
-    drawFrame(true);
-  }, [drawFrame, getDisplayCtx]);
+    const onSeeked = () => drawFrame(true);
+    video.addEventListener('seeked', onSeeked);
+    return () => {
+      video.removeEventListener('seeked', onSeeked);
+      if (observer) observer.disconnect();
+      else window.removeEventListener('resize', resize);
+    };
+  }, [drawFrame, getDisplayCtx, visible, hasVideo]);
 
   useEffect(() => {
     const video = videoRef.current;
-    if (video) {
-      video.muted = true;
-    }
+    if (!video || !visible || !isPlaying) return;
 
-    updateCanvasSize();
-
-    const handleLoadedData = () => {
-      drawFrame(true);
-      syncPlayback();
+    let cancelled = false;
+    let frameId: number | undefined;
+    const hasVideoFrames = typeof video.requestVideoFrameCallback === 'function';
+    const schedule = () => {
+      frameId = hasVideoFrames
+        ? video.requestVideoFrameCallback(tick)
+        : requestAnimationFrame(tick);
+    };
+    const tick = (_now: number, frame?: VideoFrameCallbackMetadata) => {
+      if (cancelled) return;
+      drawFrame(false, frame?.mediaTime);
+      schedule();
     };
 
-    const handleSeeked = () => {
-      drawFrame(true);
-    };
-
-    if (video) {
-      video.addEventListener('loadeddata', handleLoadedData);
-      video.addEventListener('seeked', handleSeeked);
-      if (video.readyState >= 2) {
-        handleLoadedData();
+    video.muted = true;
+    video.play()?.catch(() => {
+      if (!cancelled) {
+        setPlayback((mode) => mode === 'playing' ? 'paused' : mode);
       }
-    }
-
-    let resizeObserver: ResizeObserver | null = null;
-    if (typeof ResizeObserver !== 'undefined' && containerRef.current) {
-      resizeObserver = new ResizeObserver(() => {
-        updateCanvasSize();
-      });
-      resizeObserver.observe(containerRef.current);
-    } else {
-      window.addEventListener('resize', updateCanvasSize);
-    }
-
-    let intersectionObserver: IntersectionObserver | null = null;
-    if (typeof IntersectionObserver !== 'undefined' && containerRef.current) {
-      intersectionObserver = new IntersectionObserver(
-        (entries) => {
-          const entry = entries[0];
-          if (entry) {
-            isInViewRef.current = entry.isIntersecting;
-            syncPlayback();
-          }
-        },
-        { threshold: 0.05 }
-      );
-      intersectionObserver.observe(containerRef.current);
-    }
-
-    const handleVisibilityChange = () => {
-      isDocVisibleRef.current = !document.hidden;
-      syncPlayback();
-    };
-    document.addEventListener('visibilitychange', handleVisibilityChange);
-
-    const mediaQuery =
-      typeof window.matchMedia === 'function'
-        ? window.matchMedia('(prefers-reduced-motion: reduce)')
-        : null;
-    const handleMotionPreferenceChange = (event: MediaQueryListEvent) => {
-      const nextPlaying = !event.matches;
-      isPlayingRef.current = nextPlaying;
-      setIsPlaying(nextPlaying);
-      syncPlayback();
-    };
-    if (mediaQuery && typeof mediaQuery.addEventListener === 'function') {
-      mediaQuery.addEventListener('change', handleMotionPreferenceChange);
-    }
-
-    syncPlayback();
+    });
+    if (hasVideoFrames || video.readyState >= 2) schedule();
+    else video.addEventListener('loadeddata', schedule, { once: true });
 
     return () => {
-      stopLoop();
-      if (video) {
-        video.removeEventListener('loadeddata', handleLoadedData);
-        video.removeEventListener('seeked', handleSeeked);
-        video.pause();
+      cancelled = true;
+      video.removeEventListener('loadeddata', schedule);
+      if (frameId !== undefined) {
+        if (hasVideoFrames) video.cancelVideoFrameCallback(frameId);
+        else cancelAnimationFrame(frameId);
       }
-      if (resizeObserver) {
-        resizeObserver.disconnect();
-      } else {
-        window.removeEventListener('resize', updateCanvasSize);
-      }
-      if (intersectionObserver) {
-        intersectionObserver.disconnect();
-      }
-      document.removeEventListener('visibilitychange', handleVisibilityChange);
-      if (mediaQuery && typeof mediaQuery.removeEventListener === 'function') {
-        mediaQuery.removeEventListener('change', handleMotionPreferenceChange);
-      }
+      video.pause();
     };
-  }, [drawFrame, stopLoop, syncPlayback, updateCanvasSize]);
-
-  useEffect(() => {
-    syncPlayback();
-  }, [isPlaying, syncPlayback]);
-
-  const handleTogglePlayback = () => {
-    setIsPlaying((prev) => {
-      const next = !prev;
-      isPlayingRef.current = next;
-      return next;
-    });
-  };
+  }, [visible, isPlaying, drawFrame]);
 
   return (
     <div
       ref={containerRef}
       className={`ascii-hero__stage${isReady ? ' ascii-hero__stage--ready' : ''}`}
     >
-      <video
-        ref={videoRef}
-        className="ascii-hero__video"
-        muted
-        loop
-        playsInline
-        preload="auto"
-        aria-hidden="true"
-        tabIndex={-1}
-      >
-        <source src={webmSrc} type="video/webm" />
-        <source src={mp4Src} type="video/mp4" />
-      </video>
+      {hasVideo && (
+        <video
+          ref={videoRef}
+          className="ascii-hero__video"
+          muted
+          loop
+          playsInline
+          preload="none"
+          aria-hidden="true"
+          tabIndex={-1}
+          onError={(event) => {
+            if (event.target === event.currentTarget) setPlayback('failed');
+          }}
+        >
+          <source src={webmSrc} type="video/webm" />
+          <source
+            src={mp4Src}
+            type="video/mp4"
+            onError={() => setPlayback('failed')}
+          />
+        </video>
+      )}
 
       <canvas
         ref={canvasRef}
@@ -405,39 +345,31 @@ export function AsciiHero({
         aria-hidden="true"
       />
 
-      <button
-        type="button"
-        className="ascii-hero__toggle"
-        onClick={handleTogglePlayback}
-        aria-label={
-          isPlaying ? 'Pause ASCII animation' : 'Play ASCII animation'
-        }
-        aria-pressed={!isPlaying}
-      >
-        {isPlaying ? (
+      {playback !== 'failed' && (
+        <button
+          type="button"
+          className="ascii-hero__toggle"
+          onClick={() => setPlayback(isPlaying ? 'paused' : 'playing')}
+          aria-label={isPlaying ? 'Pause ASCII animation' : 'Play ASCII animation'}
+          aria-pressed={!isPlaying}
+        >
           <svg
             className="ascii-hero__toggle-icon"
             viewBox="0 0 12 12"
             width="10"
             height="10"
+            fill="currentColor"
             aria-hidden="true"
           >
-            <rect x="2" y="1.5" width="3" height="9" fill="currentColor" />
-            <rect x="7" y="1.5" width="3" height="9" fill="currentColor" />
+            {isPlaying ? (
+              <path d="M2 1.5h3v9H2zM7 1.5h3v9H7z" />
+            ) : (
+              <polygon points="2.5,1.5 10.5,6 2.5,10.5" />
+            )}
           </svg>
-        ) : (
-          <svg
-            className="ascii-hero__toggle-icon"
-            viewBox="0 0 12 12"
-            width="10"
-            height="10"
-            aria-hidden="true"
-          >
-            <polygon points="2.5,1.5 10.5,6 2.5,10.5" fill="currentColor" />
-          </svg>
-        )}
-        <span>{isPlaying ? 'Pause' : 'Play'}</span>
-      </button>
+          <span>{isPlaying ? 'Pause' : 'Play'}</span>
+        </button>
+      )}
     </div>
   );
 }

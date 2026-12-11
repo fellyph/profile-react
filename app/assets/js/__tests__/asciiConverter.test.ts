@@ -2,56 +2,10 @@ import {
   ASCII_RAMP,
   computeCoverCrop,
   computeGridDimensions,
-  computeLuminance,
-  enhanceSunsetColor,
-  luminanceToAsciiChar,
   renderPixelsToAsciiCanvas,
 } from '../hero/asciiConverter';
 
 describe('asciiConverter utilities', () => {
-  describe('computeLuminance & luminanceToAsciiChar', () => {
-    it('maps pure black to the lightest/empty character and pure white to the densest', () => {
-      expect(computeLuminance(0, 0, 0)).toBe(0);
-      expect(computeLuminance(255, 255, 255)).toBe(255);
-      expect(luminanceToAsciiChar(0, 0, 0)).toBe(ASCII_RAMP[0]);
-      expect(luminanceToAsciiChar(255, 255, 255)).toBe(
-        ASCII_RAMP[ASCII_RAMP.length - 1]
-      );
-    });
-
-    it('maps mid-tone sunset colors to middle ramp characters', () => {
-      const char = luminanceToAsciiChar(180, 120, 60);
-      const index = ASCII_RAMP.indexOf(char);
-      expect(index).toBeGreaterThan(2);
-      expect(index).toBeLessThan(ASCII_RAMP.length - 1);
-    });
-
-    it('returns a space when given an empty ramp', () => {
-      expect(luminanceToAsciiChar(255, 255, 255, '')).toBe(' ');
-    });
-  });
-
-  describe('enhanceSunsetColor', () => {
-    it('lifts dark colors slightly while keeping channels in [0, 255]', () => {
-      const [r, g, b] = enhanceSunsetColor(0, 0, 0);
-      expect(r).toBeGreaterThan(0);
-      expect(g).toBeGreaterThan(0);
-      expect(b).toBeGreaterThan(0);
-
-      const [wr, wg, wb] = enhanceSunsetColor(255, 255, 255);
-      expect(wr).toBe(255);
-      expect(wg).toBe(255);
-      expect(wb).toBe(255);
-    });
-
-    it('boosts warm sunset saturation without clipping valid hues', () => {
-      const [r, g, b] = enhanceSunsetColor(200, 130, 50);
-      expect(r).toBeGreaterThan(g);
-      expect(g).toBeGreaterThan(b);
-      expect(r - b).toBeGreaterThan(150);
-    });
-  });
-
   describe('computeCoverCrop', () => {
     it('crops vertically around focalY when fitting portrait video into a landscape desktop hero', () => {
       const crop = computeCoverCrop(320, 568, 1440, 680, 0.48);
@@ -98,7 +52,7 @@ describe('asciiConverter utilities', () => {
   });
 
   describe('renderPixelsToAsciiCanvas', () => {
-    it('clears the canvas and draws non-space ASCII glyphs with RGB colors', () => {
+    it('clears the canvas and draws non-space ASCII glyphs in the Terminal palette', () => {
       const fillRect = jest.fn();
       const fillText = jest.fn();
       const mockCtx = {
@@ -126,7 +80,7 @@ describe('asciiConverter utilities', () => {
       expect(fillRect).toHaveBeenCalledWith(0, 0, 20, 16);
       expect(fillText).toHaveBeenCalledTimes(1);
       expect(fillText).toHaveBeenCalledWith(expect.any(String), 10, 0);
-      expect(mockCtx.fillStyle).toMatch(/^rgb\(\d+,\d+,\d+\)$/);
+      expect(mockCtx.fillStyle).toBe('#7bff3a');
     });
 
     it('batches consecutive same-color pixels into one fillText call and splits on spaces or color changes', () => {
@@ -172,12 +126,20 @@ describe('asciiConverter utilities', () => {
 
       for (const run of drawnRuns) {
         expect(run.text).not.toContain(' ');
-        const match = /^rgb\((\d+),(\d+),(\d+)\)$/.exec(run.fillStyle);
-        expect(match).not.toBeNull();
-        expect(Number(match![1]) % 8).toBe(0);
-        expect(Number(match![2]) % 8).toBe(0);
-        expect(Number(match![3]) % 8).toBe(0);
+        expect(run.fillStyle).toMatch(/^#[a-f0-9]{6}$/);
       }
+    });
+
+    it('maps dark and bright cells to opposite ends of the ramp and ignores an empty ramp', () => {
+      const ctx = { fillRect: jest.fn(), fillText: jest.fn() } as unknown as CanvasRenderingContext2D;
+      const pixels = new Uint8ClampedArray([0, 0, 0, 255, 255, 255, 255, 255]);
+      const grid = { cols: 2, rows: 1, cellWidth: 10, cellHeight: 16, fontSize: 16 };
+      renderPixelsToAsciiCanvas(ctx, pixels, grid, 20, 16, '');
+      expect(ctx.fillText).not.toHaveBeenCalled();
+      renderPixelsToAsciiCanvas(ctx, pixels, grid, 20, 16);
+      expect(ctx.fillText).toHaveBeenCalledTimes(1);
+      expect(ctx.fillText).toHaveBeenCalledWith(ASCII_RAMP[ASCII_RAMP.length - 1], 10, 0);
+      expect(ctx.fillStyle).toBe('#e2fdd3');
     });
 
     it('aligns batched runs with horizontal scaling when canvas measurement and transform APIs exist', () => {

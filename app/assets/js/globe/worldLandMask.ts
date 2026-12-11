@@ -88,22 +88,22 @@ const LAND_POLYGONS: readonly (readonly LonLat[])[] = [
   ],
 ];
 
-function pointInPolygon(lon: number, lat: number, ring: readonly LonLat[]): boolean {
-  let inside = false;
+function fillLandRow(row: Uint8Array, lat: number, ring: readonly LonLat[]) {
+  const crossings: number[] = [];
   for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
-    const xi = ring[i][0];
-    const yi = ring[i][1];
-    const xj = ring[j][0];
-    const yj = ring[j][1];
-
-    const intersects =
-      yi > lat !== yj > lat &&
-      lon < ((xj - xi) * (lat - yi)) / (yj - yi) + xi;
-    if (intersects) {
-      inside = !inside;
+    const [xi, yi] = ring[i];
+    const [xj, yj] = ring[j];
+    if (yi > lat !== yj > lat) {
+      const lon = ((xj - xi) * (lat - yi)) / (yj - yi) + xi;
+      const col = Math.floor(((lon + 180) / 360) * MASK_WIDTH);
+      const cellCenter = ((col + 0.5) / MASK_WIDTH) * 360 - 180;
+      crossings.push(cellCenter < lon ? col + 1 : col);
     }
   }
-  return inside;
+  crossings.sort((a, b) => a - b);
+  for (let i = 0; i < crossings.length; i += 2) {
+    row.fill(1, crossings[i], crossings[i + 1]);
+  }
 }
 
 let cachedLandMask: Uint8Array | null = null;
@@ -116,15 +116,9 @@ export function getWorldLandMask(): Uint8Array {
   const mask = new Uint8Array(MASK_WIDTH * MASK_HEIGHT);
   for (let row = 0; row < MASK_HEIGHT; row++) {
     const lat = 90 - ((row + 0.5) / MASK_HEIGHT) * 180;
-    const rowOffset = row * MASK_WIDTH;
-    for (let col = 0; col < MASK_WIDTH; col++) {
-      const lon = ((col + 0.5) / MASK_WIDTH) * 360 - 180;
-      for (let p = 0; p < LAND_POLYGONS.length; p++) {
-        if (pointInPolygon(lon, lat, LAND_POLYGONS[p])) {
-          mask[rowOffset + col] = 1;
-          break;
-        }
-      }
+    const cells = mask.subarray(row * MASK_WIDTH, (row + 1) * MASK_WIDTH);
+    for (const ring of LAND_POLYGONS) {
+      fillLandRow(cells, lat, ring);
     }
   }
 
