@@ -116,6 +116,26 @@ describe('feedClients', () => {
       ]);
     });
 
+    it('applies the card limit after filtering unusable posts', async () => {
+      global.fetch = jest.fn().mockResolvedValue({
+        ok: true,
+        json: async () => [null, ...[1, 2, 3].map(id => ({
+          id, link: `https://example.com/${id}`, title: { rendered: `Post ${id}` },
+        }))],
+      });
+
+      const posts = await fetchBlogPosts(undefined, 2);
+      expect(posts.map(post => post.id)).toEqual(['blog-1', 'blog-2']);
+    });
+
+    it('distinguishes an API error object from a successful empty blog', async () => {
+      global.fetch = jest.fn().mockResolvedValue({
+        ok: true,
+        json: async () => ({ code: 'rest_invalid_param' }),
+      });
+      await expect(fetchBlogPosts()).rejects.toThrow('Invalid blog response');
+    });
+
     it('throws on non-OK HTTP response', async () => {
       global.fetch = jest.fn().mockResolvedValue({
         ok: false,
@@ -181,6 +201,26 @@ describe('feedClients', () => {
       await expect(fetchYouTubeVideos()).resolves.toMatchObject([
         { title: 'Video', publishedAt: '', thumbnailUrl: undefined },
       ]);
+    });
+
+    it('limits valid videos even when the provider returns more results', async () => {
+      global.fetch = jest.fn().mockResolvedValue({
+        ok: true,
+        json: async () => ({
+          status: 'ok',
+          items: [
+            { title: '', link: 'https://example.org/missing' },
+            { title: 'First', link: 'https://example.org/1' },
+            { title: 'Second', link: 'https://example.org/2' },
+          ],
+        }),
+      });
+      await expect(fetchYouTubeVideos(undefined, 1)).resolves.toMatchObject([{ title: 'First' }]);
+    });
+
+    it('reports the HTTP status when the channel is rate limited', async () => {
+      global.fetch = jest.fn().mockResolvedValue({ ok: false, status: 429 });
+      await expect(fetchYouTubeVideos()).rejects.toThrow('YouTube feed HTTP error: 429');
     });
 
     it('treats a failed RSS2JSON status as an error even on HTTP 200', async () => {

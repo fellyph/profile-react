@@ -22,6 +22,8 @@
   },
   "include": [
     "app/assets/js/**/*",
+    "playwright.config.ts",
+    "tests/browser/**/*.ts",
     "__mocks__/**/*",
     "setupTests.ts"
   ],

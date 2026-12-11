@@ -13,6 +13,31 @@ Use Node.js 24 and npm to match CI. Run `npm ci`, then `npm start` and open [loc
 | `TZ=Asia/Tokyo npm test -- --runInBand` | Check calendar dates across the UTC day boundary |
 | `npm test -- --coverage` | Generate a report in `coverage/` |
 | `npm run build` | Generate the static site in `build/` |
+| `npm run test:unit` | Run Jest with CI coverage limits |
+| `npm run test:build` | Check icons and file sizes in an existing build |
+| `npm run test:e2e` | Run Playwright against an existing build |
+| `npm run test:ci` | Type-check, run Jest, build the site and run both production suites |
+
+## Run the CI checks
+
+Use Node.js 24 and Google Chrome. Chrome supports the same WebM and MP4 codecs as the hero clips.
+If Chrome is missing, install it with `npx playwright install chrome` after `npm ci`.
+
+```sh
+npm ci
+TZ=Asia/Tokyo npm run test:ci
+```
+
+GitHub Actions runs on pull requests, pushes to `master` or `main`, and manual dispatch.
+The browser tests serve `build/` on `127.0.0.1:4173`. They use local feed responses so a provider outage cannot break CI.
+Jest checks calendar dates in Tokyo and the profile browser tests use Los Angeles.
+
+- Jest requires 90% coverage of statements, lines and functions, plus 80% of branches.
+- The production checks allow 80 KiB of gzipped JavaScript and CSS combined, 110 KiB for the poster and 250,000 bytes per clip. The starting sizes are about 65 KiB, 85 KiB and at most 233,000 bytes respectively.
+- Playwright exercises both video formats, motion preferences, keyboard navigation, the talks globe, feed failures, and offline and JavaScript-free fallbacks. Axe checks for accessibility issues on narrow and desktop screens.
+
+On failure, download the `browser-failures` artifact from GitHub Actions within seven days.
+Open a recorded trace with `npx playwright show-trace path/to/trace.zip`.
 
 ## Update the profile
 

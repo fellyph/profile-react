@@ -36,6 +36,31 @@ describe('ContentSection Component', () => {
     act(() => component!.unmount());
   });
 
+  it('ignores a late response from a previous feed after switching sources', async () => {
+    const props = {
+      title: 'Posts',
+      sectionId: 'posts-heading',
+      moreHref: 'https://blog.fellyph.com.br/',
+      moreLabel: 'Visit blog',
+      emptyMessage: 'No posts.',
+    };
+    let resolveOld!: (items: FeedItem[]) => void;
+    const pending = new Promise<FeedItem[]>(resolve => { resolveOld = resolve; });
+    const first = jest.fn((_signal: AbortSignal) => pending);
+    let component!: renderer.ReactTestRenderer;
+    await act(async () => {
+      component = renderer.create(<ContentSection {...props} load={first} />);
+    });
+    await act(async () => {
+      component.update(<ContentSection {...props} load={async () => []} />);
+    });
+    expect(first.mock.calls[0][0].aborted).toBe(true);
+    await act(async () => { resolveOld(sampleItems); });
+    expect(component.root.findByType('p').children).toEqual(['No posts.']);
+    expect(component.root.findAllByType('article')).toHaveLength(0);
+    act(() => component.unmount());
+  });
+
   it('renders fallback message and external link on error', async () => {
     const logError = jest.spyOn(console, 'error').mockImplementation(() => {});
     let component: renderer.ReactTestRenderer;

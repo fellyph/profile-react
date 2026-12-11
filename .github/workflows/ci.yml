@@ -4,22 +4,40 @@ on:
   pull_request:
   push:
     branches: [main, master]
+  workflow_dispatch:
+
+permissions:
+  contents: read
 
 jobs:
   test:
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
           node-version: 24
           cache: npm
-      - run: npm ci
-      - run: npm run typecheck
-      - run: npm test -- --ci
+      - run: npm ci --no-audit --no-fund
+      - name: Type-check the app and browser tests
+        run: npm run typecheck
+      - name: Run unit tests and enforce coverage
+        run: npm run test:unit
         env:
           TZ: Asia/Tokyo
       - run: npm run build
-      - name: Check packaged app icons
-        run: |
-          node -e "for (const {src} of require('./build/manifest.json').icons) require('fs').accessSync('build/' + src)"
+      - name: Check packaged icons and asset sizes
+        run: npm run test:build
+      - name: Ensure Chrome is available for both video formats
+        run: google-chrome --version || npx playwright install --with-deps chrome
+      - name: Test production interactions, accessibility and offline use
+        run: npm run test:e2e
+      - name: Save browser failure screenshots and traces
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: browser-failures
+          path: test-results/
+          if-no-files-found: ignore
+          retention-days: 7

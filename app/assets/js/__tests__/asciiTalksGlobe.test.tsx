@@ -53,7 +53,7 @@ describe('AsciiTalksGlobe Component', () => {
     const title = root.findByProps({ className: 'talks-globe__talk-title' });
     const toggle = root.findByProps({ className: 'talks-globe__toggle' });
     expect(title.children.join('')).toBe(targetTalk.title);
-    expect(toggle.props['aria-label']).toBe('Resume globe rotation');
+    expect(toggle.props['aria-label']).toBe('Spin globe');
     expect(toggle.props['aria-pressed']).toBe(true);
   });
 
@@ -71,7 +71,7 @@ describe('AsciiTalksGlobe Component', () => {
       toggle.props.onClick();
     });
 
-    expect(toggle.props['aria-label']).toBe('Resume globe rotation');
+    expect(toggle.props['aria-label']).toBe('Spin globe');
     expect(toggle.props['aria-pressed']).toBe(true);
   });
 
