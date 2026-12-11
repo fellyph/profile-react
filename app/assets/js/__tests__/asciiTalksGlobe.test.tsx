@@ -23,7 +23,7 @@ describe('AsciiTalksGlobe Component', () => {
     expect(pinButtons.length + activeButtons.length).toBe(RECENT_TALKS.length);
   });
 
-  it('switches the spotlight card when selecting another talk city', () => {
+  it('switches the spotlight card and pauses rotation when selecting another talk city', () => {
     let component: renderer.ReactTestRenderer;
     act(() => {
       component = renderer.create(<AsciiTalksGlobe />);
@@ -36,15 +36,18 @@ describe('AsciiTalksGlobe Component', () => {
       .filter((btn) =>
         String(btn.props.className || '').includes('talks-globe__pin-btn')
       );
-    const barcelonaBtn = pinButtons[1];
-    expect(barcelonaBtn).toBeDefined();
+    const secondCityBtn = pinButtons[1];
+    expect(secondCityBtn).toBeDefined();
 
     act(() => {
-      barcelonaBtn.props.onClick();
+      secondCityBtn.props.onClick();
     });
 
     const title = root.findByProps({ className: 'talks-globe__talk-title' });
+    const toggle = root.findByProps({ className: 'talks-globe__toggle' });
     expect(title.children.join('')).toBe(targetTalk.title);
+    expect(toggle.props['aria-label']).toBe('Resume globe rotation');
+    expect(toggle.props['aria-pressed']).toBe(true);
   });
 
   it('toggles globe spin state with the Pause/Spin button', () => {

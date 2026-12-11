@@ -254,6 +254,8 @@ export function AsciiTalksGlobe({ talks = RECENT_TALKS }: AsciiTalksGlobeProps) 
     (talk: TalkPin) => {
       setSelectedId(talk.id);
       selectedIdRef.current = talk.id;
+      setIsAutoRotating(false);
+      autoRotateRef.current = false;
       const target = latLngToCameraRotation(talk.lat, talk.lng);
       if (getReducedMotionPreference()) {
         cameraRef.current = target;
@@ -387,7 +389,16 @@ export function AsciiTalksGlobe({ talks = RECENT_TALKS }: AsciiTalksGlobeProps) 
           <button
             type="button"
             className="talks-globe__toggle"
-            onClick={() => setIsAutoRotating((prev) => !prev)}
+            onClick={() => {
+              setIsAutoRotating((prev) => {
+                const next = !prev;
+                autoRotateRef.current = next;
+                if (next) {
+                  targetCameraRef.current = null;
+                }
+                return next;
+              });
+            }}
             aria-label={
               isAutoRotating
                 ? 'Pause globe rotation'
