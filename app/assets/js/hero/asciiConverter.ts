@@ -26,21 +26,33 @@ const DEFAULT_MIN_COLS = 80;
 const DEFAULT_MAX_COLS = 260;
 const DEFAULT_TARGET_CHAR_WIDTH = 5.5;
 const DEFAULT_CHAR_ASPECT_RATIO = 0.6;
-const TERMINAL_TONES = [
-  '#050804', '#101710', '#152411', '#1d3616',
-  '#24481a', '#2d5a1d', '#35721b', '#418a1d',
-  '#4aa519', '#52bc17', '#5bd51a', '#5bec13',
-  '#7bff3a', '#94f552', '#bdf98f', '#e2fdd3',
-];
+const SATURATION_SCALE = Math.round(1.3 * 256);
+const SHADOW_LIFT = 14;
+const sunsetColors = new Array<string>(32 * 32 * 32);
 const charAdvanceCache = new Map<string, number>();
 const rampLutCache = new Map<string, string[]>();
+
+function sunsetChannel(value: number, average: number): number {
+  const saturated = average + (((value - average) * SATURATION_SCALE) >> 8);
+  return clamp(saturated + SHADOW_LIFT, 0, 255) & 0xf8;
+}
+
+function sunsetColor(r: number, g: number, b: number): string {
+  const average = (77 * r + 150 * g + 29 * b) >> 8;
+  const red = sunsetChannel(r, average);
+  const green = sunsetChannel(g, average);
+  const blue = sunsetChannel(b, average);
+  const key = ((red >> 3) << 10) | ((green >> 3) << 5) | (blue >> 3);
+  return sunsetColors[key] ??= `rgb(${red},${green},${blue})`;
+}
 
 function getRampLut(ramp: string): string[] {
   let lut = rampLutCache.get(ramp);
   if (!lut) {
     lut = Array.from({ length: 256 }, (_, value) => {
       const level = clamp((value / 255 - 0.5) * 1.18 + 0.5, 0, 1);
-      return ramp[Math.min(ramp.length - 1, Math.floor(level * ramp.length))];
+      const luminance = Math.round(level * 255);
+      return ramp[Math.min(ramp.length - 1, Math.floor((luminance / 255) * ramp.length))];
     });
     rampLutCache.set(ramp, lut);
   }
@@ -122,7 +134,7 @@ export function renderPixelsToAsciiCanvas(
   canvasHeight: number,
   ramp: string = ASCII_RAMP
 ): void {
-  ctx.fillStyle = TERMINAL_TONES[0];
+  ctx.fillStyle = '#000000';
   ctx.fillRect(0, 0, canvasWidth, canvasHeight);
 
   if (!ramp.length) {
@@ -156,7 +168,7 @@ export function renderPixelsToAsciiCanvas(
     }
   }
 
-  let lastColorKey = -1;
+  let lastColor = '';
   const { cols, rows, cellWidth, cellHeight } = grid;
   const useHorizontalScale = canScale && charAdvance > 0;
   const xStep = useHorizontalScale ? charAdvance : cellWidth;
@@ -171,28 +183,32 @@ export function renderPixelsToAsciiCanvas(
       const y = row * cellHeight;
       let idx = row * cols * 4;
       let runStart = 0;
-      let runTone = -1;
+      let runColor = '';
       let run = '';
 
       for (let col = 0; col <= cols; col++, idx += 4) {
-        const endOfRow = col === cols;
-        const luminance = endOfRow ? 0 :
-          (54 * pixels[idx] + 183 * pixels[idx + 1] + 19 * pixels[idx + 2]) >> 8;
-        const char = endOfRow ? ' ' : lut[luminance];
-        const tone = char === ' ' ? -1 : luminance >> 4;
-        if (tone !== runTone) {
+        let char = ' ';
+        let color = '';
+        if (col < cols) {
+          const r = pixels[idx];
+          const g = pixels[idx + 1];
+          const b = pixels[idx + 2];
+          char = lut[(54 * r + 183 * g + 19 * b) >> 8];
+          if (char !== ' ') color = sunsetColor(r, g, b);
+        }
+        if (color !== runColor) {
           if (run) {
-            if (runTone !== lastColorKey) {
-              ctx.fillStyle = TERMINAL_TONES[runTone];
-              lastColorKey = runTone;
+            if (runColor !== lastColor) {
+              ctx.fillStyle = runColor;
+              lastColor = runColor;
             }
             ctx.fillText(run, runStart * xStep, y);
           }
           runStart = col;
-          runTone = tone;
+          runColor = color;
           run = '';
         }
-        if (tone !== -1) run += char;
+        if (color) run += char;
       }
     }
   } finally {

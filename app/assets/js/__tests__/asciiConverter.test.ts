@@ -52,7 +52,7 @@ describe('asciiConverter utilities', () => {
   });
 
   describe('renderPixelsToAsciiCanvas', () => {
-    it('clears the canvas and draws non-space ASCII glyphs in the Terminal palette', () => {
+    it('skips blank cells and keeps the original warm sunset color', () => {
       const fillRect = jest.fn();
       const fillText = jest.fn();
       const mockCtx = {
@@ -80,7 +80,7 @@ describe('asciiConverter utilities', () => {
       expect(fillRect).toHaveBeenCalledWith(0, 0, 20, 16);
       expect(fillText).toHaveBeenCalledTimes(1);
       expect(fillText).toHaveBeenCalledWith(expect.any(String), 10, 0);
-      expect(mockCtx.fillStyle).toBe('#7bff3a');
+      expect(mockCtx.fillStyle).toBe('rgb(248,200,32)');
     });
 
     it('batches consecutive same-color pixels into one fillText call and splits on spaces or color changes', () => {
@@ -122,11 +122,11 @@ describe('asciiConverter utilities', () => {
       expect(drawnRuns[1].fillStyle).toBe(drawnRuns[0].fillStyle);
       expect(drawnRuns[2].text).toHaveLength(2);
       expect(drawnRuns[2].x).toBe(40);
-      expect(drawnRuns[2].fillStyle).not.toBe(drawnRuns[0].fillStyle);
+      expect(drawnRuns[0].fillStyle).toBe('rgb(248,200,32)');
+      expect(drawnRuns[2].fillStyle).toBe('rgb(8,248,248)');
 
       for (const run of drawnRuns) {
         expect(run.text).not.toContain(' ');
-        expect(run.fillStyle).toMatch(/^#[a-f0-9]{6}$/);
       }
     });
 
@@ -139,7 +139,7 @@ describe('asciiConverter utilities', () => {
       renderPixelsToAsciiCanvas(ctx, pixels, grid, 20, 16);
       expect(ctx.fillText).toHaveBeenCalledTimes(1);
       expect(ctx.fillText).toHaveBeenCalledWith(ASCII_RAMP[ASCII_RAMP.length - 1], 10, 0);
-      expect(ctx.fillStyle).toBe('#e2fdd3');
+      expect(ctx.fillStyle).toBe('rgb(248,248,248)');
     });
 
     it('aligns batched runs with horizontal scaling when canvas measurement and transform APIs exist', () => {
