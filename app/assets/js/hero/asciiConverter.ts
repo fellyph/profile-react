@@ -142,42 +142,6 @@ export function computeCameraCrop(
   return { sx, sy: clamp(sy, 0, videoHeight - sh), sw, sh };
 }
 
-export function applyHorizontalParallax(
-  pixels: Uint8ClampedArray,
-  { cols, rows }: AsciiGrid,
-  crop: CropRect,
-  videoHeight: number,
-  { horizonY, shorelineY }: { horizonY: number; shorelineY: number },
-  cameraX: number
-): void {
-  const last = cols - 1;
-  const step = cameraX > 0 ? 1 : -1;
-
-  for (let row = 0; row < rows; row++) {
-    const y = (crop.sy + ((row + 0.5) / rows) * crop.sh) / videoHeight;
-    // On a flat sea, inverse depth grows with distance below the horizon.
-    const near = clamp((y - horizonY) / (shorelineY - horizonY), 0, 1);
-    const shift = cameraX * (0.08 + 0.18 * near);
-    const start = row * cols * 4;
-
-    // Project inside the original edges. Read ahead in the direction of travel
-    // so interpolation can reuse the sampled frame without a second buffer.
-    for (let col = step > 0 ? 1 : last - 1; col > 0 && col < last; col += step) {
-      const x = (2 * col) / last - 1;
-      const source = ((x + shift) / (1 + x * shift) + 1) * last / 2;
-      const left = Math.floor(source);
-      const blend = source - left;
-      const from = start + left * 4;
-      const to = start + col * 4;
-      for (let channel = 0; channel < 3; channel++) {
-        const a = pixels[from + channel];
-        const b = pixels[from + channel + 4];
-        pixels[to + channel] = a + (b - a) * blend;
-      }
-    }
-  }
-}
-
 export function renderPixelsToAsciiCanvas(
   ctx: CanvasRenderingContext2D,
   pixels: Uint8ClampedArray,

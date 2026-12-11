@@ -1,11 +1,17 @@
 import {
   ASCII_RAMP,
-  applyHorizontalParallax,
   computeCameraCrop,
   computeCoverCrop,
   computeGridDimensions,
   renderPixelsToAsciiCanvas,
 } from '../hero/asciiConverter';
+import {
+  advanceCamera,
+  createCamera,
+  ORBIT_SECONDS,
+  projectScene,
+  steerCamera,
+} from '../hero/heroCamera';
 
 describe('asciiConverter utilities', () => {
   describe('computeCoverCrop', () => {
@@ -73,26 +79,71 @@ describe('asciiConverter utilities', () => {
       }
     );
 
-    it.each([-1, 1])('moves the foreground more than the sky and keeps both edges at x=%i', (x) => {
+    it('loops on all three axes and does not advance while playback is stopped', () => {
+      const camera = createCamera();
+      const start = advanceCamera(camera, 0);
+      const rising = advanceCamera(camera, ORBIT_SECONDS / 8);
+      expect(rising.x).toBeGreaterThan(0);
+      expect(rising.y).toBeGreaterThan(0);
+      expect(advanceCamera(camera, 0)).toEqual(rising);
+      const closest = advanceCamera(camera, ORBIT_SECONDS * 3 / 8);
+      expect(closest.z).toBeGreaterThan(rising.z);
+      const falling = advanceCamera(camera, ORBIT_SECONDS * 3 / 8);
+      expect(falling.x).toBeLessThan(0);
+      expect(falling.y).toBeLessThan(0);
+      expect(advanceCamera(camera, ORBIT_SECONDS / 8)).toEqual(start);
+    });
+
+    it('eases the pointer in and rejoins the current orbit after release', () => {
+      const camera = createCamera();
+      steerCamera(camera, -1, 1);
+      const first = advanceCamera(camera, 0.05);
+      const held = advanceCamera(camera, 0.95);
+      expect(first.x).toBeGreaterThan(held.x);
+      expect(first.y).toBeLessThan(held.y);
+      expect(held.x).toBeCloseTo(-1, 2);
+      expect(held.y).toBeCloseTo(1, 2);
+      camera.pointer = null;
+      const release = advanceCamera(camera, 0.05);
+      expect(release.x).toBeLessThan(0);
+      const resumed = advanceCamera(camera, 3.95);
+      const uninterrupted = advanceCamera(createCamera(), 5);
+      expect(resumed.x).toBeCloseTo(uninterrupted.x, 3);
+      expect(resumed.y).toBeCloseTo(uninterrupted.y, 3);
+      expect(resumed.z).toBe(uninterrupted.z);
+    });
+
+    it('resumes drifting even if the pointer stays parked over the image', () => {
+      const camera = createCamera();
+      steerCamera(camera, 1, 1);
+      let view = advanceCamera(camera, 0);
+      for (let frame = 0; frame < 100; frame++) view = advanceCamera(camera, 0.05);
+      const idle = advanceCamera(createCamera(), 5);
+      expect(view.x).toBeCloseTo(idle.x, 3);
+      expect(view.y).toBeCloseTo(idle.y, 3);
+    });
+
+    it.each([-1, 1])('moves the foreground more than the sky with continuous coverage at x=%i', (x) => {
       const grid = computeGridDimensions(550, 275, { minCols: 101, maxCols: 101 });
       const pixels = new Uint8ClampedArray(grid.cols * grid.rows * 4);
+      const output = new Uint8ClampedArray(pixels.length);
       for (let i = 0; i < pixels.length; i += 4) {
         pixels[i] = ((i / 4) % grid.cols) * 2;
+        pixels[i + 1] = Math.floor(i / 4 / grid.cols) * 6;
+        pixels[i + 2] = 192;
         pixels[i + 3] = 255;
       }
-      applyHorizontalParallax(
-        pixels, grid, { sx: 0, sy: 0, sw: 200, sh: 100 }, 100,
-        { horizonY: 0.46, shorelineY: 0.68 }, x
+      projectScene(
+        pixels, output, grid, { sx: 0, sy: 0, sw: 200, sh: 100 }, 100,
+        { horizonY: 0.46, shorelineY: 0.68 }, { x, y: 0, z: 0 }
       );
-      const red = (row: number, col: number) => pixels[(row * grid.cols + col) * 4];
+      const red = (row: number, col: number) => output[(row * grid.cols + col) * 4];
       const sky = (red(0, 50) - 100) * x;
       const water = (red(grid.rows - 1, 50) - 100) * x;
       expect(sky).toBeGreaterThan(0);
       expect(water).toBeGreaterThan(sky);
-      for (let row = 0; row < grid.rows; row++) {
-        expect(red(row, 0)).toBe(0);
-        expect(red(row, 100)).toBe(200);
-      }
+      expect(output.every((value, i) => i % 4 !== 2 || value === 192)).toBe(true);
+      expect(output[1]).not.toBe(output[100 * 4 + 1]);
     });
   });
 

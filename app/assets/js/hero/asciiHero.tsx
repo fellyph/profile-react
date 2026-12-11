@@ -1,11 +1,10 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { advanceCamera, createCamera, projectScene, steerCamera } from './heroCamera';
 import { HERO_SCENES, HeroScene, POSTER_SCENE, shuffleScenes } from './heroScenes';
 import {
   ASCII_RAMP,
   AsciiGrid,
   CropRect,
-  applyHorizontalParallax,
-  clamp,
   computeCameraCrop,
   computeCoverCrop,
   computeGridDimensions,
@@ -30,15 +29,15 @@ export interface AsciiHeroProps {
 }
 
 const DEFAULT_TARGET_FPS = 20;
-const CAMERA_RESPONSE_SECONDS = 0.12;
-const DISSOLVE_SECONDS = 0.45;
+const DISSOLVE_SECONDS = 0.75;
 
 type Playback = 'playing' | 'paused' | 'reduced' | 'failed';
 const MOTION_QUERY = '(prefers-reduced-motion: reduce)';
 
-function easeAxis(position: number, target: number, ease: number) {
-  const next = position + (target - position) * ease;
-  return Math.abs(target - next) < 0.001 ? target : next;
+interface ProjectedFrame {
+  width: number;
+  height: number;
+  data: Uint8ClampedArray;
 }
 
 export function AsciiHero({
@@ -87,8 +86,9 @@ export function AsciiHero({
     height: 0,
   });
   const lastVideoTimeRef = useRef<number | null>(null);
-  const outgoingFrame = useRef<ImageData | null>(null);
-  const camera = useRef({ x: 0, y: 0, targetX: 0, targetY: 0 });
+  const projectedFrame = useRef<ProjectedFrame | null>(null);
+  const outgoingFrame = useRef<ProjectedFrame | null>(null);
+  const camera = useRef(createCamera());
 
   const advanceScene = (failed = false) => {
     const available = failed
@@ -99,11 +99,10 @@ export function AsciiHero({
       return;
     }
 
-    // Keep only the tiny sampled frame for the dissolve, never a second video.
-    const grid = gridRef.current;
-    const sampler = samplerCtxRef.current;
-    if (grid && sampler && isReady && !motionQuery?.matches) {
-      outgoingFrame.current = sampler.getImageData(0, 0, grid.cols, grid.rows);
+    // Blend from the last projected view, with the outgoing scene's own horizon.
+    if (projectedFrame.current && !motionQuery?.matches) {
+      outgoingFrame.current = projectedFrame.current;
+      projectedFrame.current = null;
     }
     const remaining = playlist.queue.slice(1);
     setPlaylist({
@@ -116,18 +115,24 @@ export function AsciiHero({
     if (event.pointerType !== 'mouse' || motionQuery?.matches) return;
     const { left, top, width, height } = event.currentTarget.getBoundingClientRect();
     if (!width || !height) return;
-    camera.current.targetX = clamp(((event.clientX - left) / width) * 2 - 1, -1, 1);
-    camera.current.targetY = clamp(((event.clientY - top) / height) * 2 - 1, -1, 1);
+    steerCamera(
+      camera.current,
+      ((event.clientX - left) / width) * 2 - 1,
+      ((event.clientY - top) / height) * 2 - 1
+    );
   };
 
   const resetCamera = useCallback(() => {
-    camera.current.targetX = 0;
-    camera.current.targetY = 0;
+    camera.current.pointer = null;
   }, []);
 
   useEffect(() => {
     const onMotionChange = ({ matches }: MediaQueryListEvent) => {
-      if (matches) camera.current = { x: 0, y: 0, targetX: 0, targetY: 0 };
+      if (matches) {
+        camera.current = createCamera();
+        projectedFrame.current = null;
+        outgoingFrame.current = null;
+      }
       setPlayback((mode) => {
         if (mode === 'paused' || mode === 'failed') return mode;
         return matches ? 'reduced' : 'playing';
@@ -246,16 +251,12 @@ export function AsciiHero({
         };
         cropCacheRef.current = cachedCrop;
       }
-      const view = camera.current;
-      if (view.x !== view.targetX || view.y !== view.targetY) {
-        const dt = previous !== null && timestamp > previous
-          ? timestamp - previous
-          : 1 / fps;
-        const ease = 1 - Math.exp(-dt / CAMERA_RESPONSE_SECONDS);
-        view.x = easeAxis(view.x, view.targetX, ease);
-        view.y = easeAxis(view.y, view.targetY, ease);
-      }
-      const crop = computeCameraCrop(cachedCrop.crop, video.videoHeight, view.y);
+      // Only decoded playback time moves the camera. Keep its phase across clips.
+      const dt = previous === null || force ? 0 : timestamp - previous;
+      const view = motionQuery?.matches
+        ? null
+        : advanceCamera(camera.current, dt < 0 ? 1 / fps : dt);
+      const crop = computeCameraCrop(cachedCrop.crop, video.videoHeight, view?.y ?? 0);
 
       samplerCtx.drawImage(
         video,
@@ -269,7 +270,20 @@ export function AsciiHero({
         grid.rows
       );
 
-      const imageData = samplerCtx.getImageData(0, 0, grid.cols, grid.rows);
+      let pixels: Uint8ClampedArray = samplerCtx.getImageData(0, 0, grid.cols, grid.rows).data;
+      if (view) {
+        let frame = projectedFrame.current;
+        if (!frame || frame.width !== grid.cols || frame.height !== grid.rows) {
+          frame = {
+            width: grid.cols,
+            height: grid.rows,
+            data: new Uint8ClampedArray(pixels.length),
+          };
+          projectedFrame.current = frame;
+        }
+        projectScene(pixels, frame.data, grid, crop, video.videoHeight, scene, view);
+        pixels = frame.data;
+      }
       const outgoing = outgoingFrame.current;
       if (outgoing) {
         if (
@@ -279,19 +293,16 @@ export function AsciiHero({
         ) {
           outgoingFrame.current = null;
         } else {
-          const mix = timestamp / DISSOLVE_SECONDS;
-          const pixels = imageData.data;
+          const t = timestamp / DISSOLVE_SECONDS;
+          const mix = t * t * (3 - 2 * t);
           for (let i = 0; i < pixels.length; i++) {
             pixels[i] = outgoing.data[i] * (1 - mix) + pixels[i] * mix;
           }
         }
       }
-      if (view.x !== 0) {
-        applyHorizontalParallax(imageData.data, grid, crop, video.videoHeight, scene, view.x);
-      }
       renderPixelsToAsciiCanvas(
         displayCtx,
-        imageData.data,
+        pixels,
         grid,
         width,
         height,
@@ -300,12 +311,13 @@ export function AsciiHero({
       if (previous === null) setDisplayedScene(scene);
       lastVideoTimeRef.current = timestamp;
     },
-    [focalY, getDisplayCtx, ramp, targetFps, scene]
+    [focalY, getDisplayCtx, motionQuery, ramp, targetFps, scene]
   );
 
   useEffect(() => {
     lastVideoTimeRef.current = null;
     if (!hasVideo) {
+      projectedFrame.current = null;
       outgoingFrame.current = null;
       setDisplayedScene(null);
       return;
@@ -361,10 +373,6 @@ export function AsciiHero({
     const video = videoRef.current;
     if (!video || !visible || !isPlaying) {
       resetCamera();
-      if (!video || !visible) {
-        camera.current.x = 0;
-        camera.current.y = 0;
-      }
       return;
     }
 
