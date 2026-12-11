@@ -39,7 +39,16 @@ module.exports = {
       {
         test: /\.scss$/,
         exclude: /node_modules/,
-        use: [MiniCssExtractPlugin.loader, 'css-loader', 'sass-loader']
+        use: [
+          MiniCssExtractPlugin.loader,
+          'css-loader',
+          {
+            loader: 'sass-loader',
+            options: {
+              api: 'modern'
+            }
+          }
+        ]
       },
       {
         test: /\.(ts|tsx|js|jsx)$/,
@@ -58,7 +67,8 @@ module.exports = {
     }),
     new WorkboxPlugin.GenerateSW({
       clientsClaim: true,
-      skipWaiting: true
+      skipWaiting: true,
+      exclude: [/\.(?:mp4|webm|map)$/]
     })
   ]
 }

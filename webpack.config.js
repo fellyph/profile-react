@@ -3,7 +3,6 @@
 const path = require('path')
 const HTMLPlugin = require('html-webpack-plugin')
 const MiniCssExtractPlugin = require('mini-css-extract-plugin')
-const WorkboxPlugin = require('workbox-webpack-plugin')
 const dist = 'build'
 
 module.exports = {
@@ -41,7 +40,16 @@ module.exports = {
       {
         test: /\.scss$/,
         exclude: /node_modules/,
-        use: [MiniCssExtractPlugin.loader, 'css-loader', 'sass-loader']
+        use: [
+          MiniCssExtractPlugin.loader,
+          'css-loader',
+          {
+            loader: 'sass-loader',
+            options: {
+              api: 'modern'
+            }
+          }
+        ]
       },
       {
         test: /\.(ts|tsx|js|jsx)$/,
@@ -57,10 +65,6 @@ module.exports = {
     new HTMLPlugin({
       title: 'Fellyph Cintra - Front-end Developer',
       template: path.join(__dirname, 'app', 'html', 'template.html')
-    }),
-    new WorkboxPlugin.GenerateSW({
-      clientsClaim: true,
-      skipWaiting: true
     })
   ],
   devServer: {

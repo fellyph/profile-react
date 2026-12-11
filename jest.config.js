@@ -17,8 +17,7 @@ module.exports = {
     'app/assets/js/**/*.ts',
     'app/assets/js/**/*.tsx',
     '!app/assets/js/main.ts',
-    '!app/assets/js/index.tsx',
-    '!app/assets/js/bundle.js'
+    '!app/assets/js/index.tsx'
   ],
   coverageDirectory: 'coverage',
   coverageReporters: ['text', 'lcov', 'html'],
