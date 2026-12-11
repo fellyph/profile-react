@@ -489,7 +489,14 @@ h1 {
   .landscape::after {
     background: linear-gradient(to top, var(--ink), transparent 40%, transparent 68%, var(--ink)), var(--crt-scanline);
   }
-  .place { left: var(--gutter); right: auto; margin-right: 0; }
+  .place {
+    left: var(--gutter);
+    right: auto;
+    max-width: calc(100% - 2 * var(--gutter) - 6rem);
+    min-height: 2.25rem;
+    margin: 0;
+  }
+  .place svg { flex-shrink: 0; }
   .skills-inner { align-items: flex-start; flex-direction: column; gap: 0.875rem; }
   .talks-globe__layout { grid-template-columns: 1fr; gap: 1rem; }
   .talks-globe__stage { min-height: auto; height: min(88vw, 28rem); }

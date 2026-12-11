@@ -1,6 +1,6 @@
 # Fellyph Cintra’s profile
 
-A React and TypeScript profile with an ASCII sunset, a globe of conference talks, and independent WordPress and YouTube feeds.
+A React and TypeScript profile with three animated ASCII beach scenes, a globe of conference talks, and independent WordPress and YouTube feeds.
 
 ## Run locally
 
@@ -20,7 +20,8 @@ Use Node.js 24 and npm to match CI. Run `npm ci`, then `npm start` and open [loc
 - Edit the Terminal colors, typography and spacing in `app/assets/css/tokens.css`. The build bundles Space Grotesk through Fontsource.
 - Add an entry to `app/assets/js/globe/talksData.ts` for each talk. The first entry is selected on load.
 - Set feed URLs in `app/assets/js/feeds/feedClients.ts`. Each section gives its provider 10 seconds to respond and links to the source if the request fails.
-- Keep the video formats and static ASCII poster in `app/assets/video/` together. The poster appears while the video loads, when playback fails and when a visitor prefers reduced motion.
+- Set the hero clips, captions and camera framing in `app/assets/js/hero/heroScenes.ts`. Each cycle shuffles the three scenes and avoids repeating the last one. Only the current video loads.
+- Keep silent WebM and MP4 versions in `app/assets/video/`. The Meia Praia poster appears during initial loading, when all clips fail or when a visitor prefers reduced motion.
 
 ## Check the production build
 

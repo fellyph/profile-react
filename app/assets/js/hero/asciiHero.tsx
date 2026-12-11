@@ -1,10 +1,12 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import meiaPraiaMp4 from '../../video/meia-praia.mp4';
-import meiaPraiaWebm from '../../video/meia-praia.webm';
+import { HERO_SCENES, HeroScene, POSTER_SCENE, shuffleScenes } from './heroScenes';
 import {
   ASCII_RAMP,
   AsciiGrid,
   CropRect,
+  applyHorizontalParallax,
+  clamp,
+  computeCameraCrop,
   computeCoverCrop,
   computeGridDimensions,
   renderPixelsToAsciiCanvas,
@@ -28,22 +30,37 @@ export interface AsciiHeroProps {
 }
 
 const DEFAULT_TARGET_FPS = 20;
-const DEFAULT_FOCAL_Y = 0.48;
+const CAMERA_RESPONSE_SECONDS = 0.12;
+const DISSOLVE_SECONDS = 0.45;
 
 type Playback = 'playing' | 'paused' | 'reduced' | 'failed';
 const MOTION_QUERY = '(prefers-reduced-motion: reduce)';
 
+function easeAxis(position: number, target: number, ease: number) {
+  const next = position + (target - position) * ease;
+  return Math.abs(target - next) < 0.001 ? target : next;
+}
+
 export function AsciiHero({
-  mp4Src = meiaPraiaMp4,
-  webmSrc = meiaPraiaWebm,
+  mp4Src,
+  webmSrc,
   targetFps = DEFAULT_TARGET_FPS,
-  focalY = DEFAULT_FOCAL_Y,
+  focalY: customFocalY,
   ramp = ASCII_RAMP,
 }: AsciiHeroProps) {
-  const [playback, setPlayback] = useState<Playback>(() =>
-    typeof window !== 'undefined' && window.matchMedia?.(MOTION_QUERY).matches
-      ? 'reduced'
-      : 'playing'
+  const singleSource = Boolean(mp4Src || webmSrc);
+  const [playlist, setPlaylist] = useState(() => ({
+    available: HERO_SCENES,
+    queue: shuffleScenes(HERO_SCENES),
+  }));
+  const scene = singleSource ? POSTER_SCENE : playlist.queue[0];
+  const loop = singleSource || playlist.available.length === 1;
+  const focalY = customFocalY ?? scene.focalY;
+  const [motionQuery] = useState(() =>
+    typeof window !== 'undefined' ? window.matchMedia?.(MOTION_QUERY) : undefined
+  );
+  const [playback, setPlayback] = useState<Playback>(
+    motionQuery?.matches ? 'reduced' : 'playing'
   );
   const isPlaying = playback === 'playing';
   const hasVideo = isPlaying || playback === 'paused';
@@ -53,7 +70,8 @@ export function AsciiHero({
       typeof document !== 'undefined' &&
       !document.hidden
   );
-  const [isReady, setIsReady] = useState<boolean>(false);
+  const [displayedScene, setDisplayedScene] = useState<HeroScene | null>(null);
+  const isReady = displayedScene !== null;
 
   const containerRef = useRef<HTMLDivElement | null>(null);
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
@@ -69,18 +87,55 @@ export function AsciiHero({
     height: 0,
   });
   const lastVideoTimeRef = useRef<number | null>(null);
+  const outgoingFrame = useRef<ImageData | null>(null);
+  const camera = useRef({ x: 0, y: 0, targetX: 0, targetY: 0 });
+
+  const advanceScene = (failed = false) => {
+    const available = failed
+      ? playlist.available.filter((clip) => clip !== scene)
+      : playlist.available;
+    if (singleSource || !available.length) {
+      setPlayback('failed');
+      return;
+    }
+
+    // Keep only the tiny sampled frame for the dissolve, never a second video.
+    const grid = gridRef.current;
+    const sampler = samplerCtxRef.current;
+    if (grid && sampler && isReady && !motionQuery?.matches) {
+      outgoingFrame.current = sampler.getImageData(0, 0, grid.cols, grid.rows);
+    }
+    const remaining = playlist.queue.slice(1);
+    setPlaylist({
+      available,
+      queue: remaining.length ? remaining : shuffleScenes(available, scene),
+    });
+  };
+
+  const moveCamera = (event: React.PointerEvent<HTMLCanvasElement>) => {
+    if (event.pointerType !== 'mouse' || motionQuery?.matches) return;
+    const { left, top, width, height } = event.currentTarget.getBoundingClientRect();
+    if (!width || !height) return;
+    camera.current.targetX = clamp(((event.clientX - left) / width) * 2 - 1, -1, 1);
+    camera.current.targetY = clamp(((event.clientY - top) / height) * 2 - 1, -1, 1);
+  };
+
+  const resetCamera = useCallback(() => {
+    camera.current.targetX = 0;
+    camera.current.targetY = 0;
+  }, []);
 
   useEffect(() => {
-    const media = window.matchMedia?.(MOTION_QUERY);
     const onMotionChange = ({ matches }: MediaQueryListEvent) => {
+      if (matches) camera.current = { x: 0, y: 0, targetX: 0, targetY: 0 };
       setPlayback((mode) => {
         if (mode === 'paused' || mode === 'failed') return mode;
         return matches ? 'reduced' : 'playing';
       });
     };
-    media?.addEventListener?.('change', onMotionChange);
-    return () => media?.removeEventListener?.('change', onMotionChange);
-  }, []);
+    motionQuery?.addEventListener?.('change', onMotionChange);
+    return () => motionQuery?.removeEventListener?.('change', onMotionChange);
+  }, [motionQuery]);
 
   useEffect(() => {
     let inView = typeof IntersectionObserver === 'undefined';
@@ -191,7 +246,16 @@ export function AsciiHero({
         };
         cropCacheRef.current = cachedCrop;
       }
-      const { crop } = cachedCrop;
+      const view = camera.current;
+      if (view.x !== view.targetX || view.y !== view.targetY) {
+        const dt = previous !== null && timestamp > previous
+          ? timestamp - previous
+          : 1 / fps;
+        const ease = 1 - Math.exp(-dt / CAMERA_RESPONSE_SECONDS);
+        view.x = easeAxis(view.x, view.targetX, ease);
+        view.y = easeAxis(view.y, view.targetY, ease);
+      }
+      const crop = computeCameraCrop(cachedCrop.crop, video.videoHeight, view.y);
 
       samplerCtx.drawImage(
         video,
@@ -206,6 +270,25 @@ export function AsciiHero({
       );
 
       const imageData = samplerCtx.getImageData(0, 0, grid.cols, grid.rows);
+      const outgoing = outgoingFrame.current;
+      if (outgoing) {
+        if (
+          timestamp >= DISSOLVE_SECONDS ||
+          outgoing.width !== grid.cols ||
+          outgoing.height !== grid.rows
+        ) {
+          outgoingFrame.current = null;
+        } else {
+          const mix = timestamp / DISSOLVE_SECONDS;
+          const pixels = imageData.data;
+          for (let i = 0; i < pixels.length; i++) {
+            pixels[i] = outgoing.data[i] * (1 - mix) + pixels[i] * mix;
+          }
+        }
+      }
+      if (view.x !== 0) {
+        applyHorizontalParallax(imageData.data, grid, crop, video.videoHeight, scene, view.x);
+      }
       renderPixelsToAsciiCanvas(
         displayCtx,
         imageData.data,
@@ -214,16 +297,17 @@ export function AsciiHero({
         height,
         ramp
       );
-      if (previous === null) setIsReady(true);
+      if (previous === null) setDisplayedScene(scene);
       lastVideoTimeRef.current = timestamp;
     },
-    [focalY, getDisplayCtx, ramp, targetFps]
+    [focalY, getDisplayCtx, ramp, targetFps, scene]
   );
 
   useEffect(() => {
+    lastVideoTimeRef.current = null;
     if (!hasVideo) {
-      setIsReady(false);
-      lastVideoTimeRef.current = null;
+      outgoingFrame.current = null;
+      setDisplayedScene(null);
       return;
     }
     const container = containerRef.current;
@@ -248,8 +332,8 @@ export function AsciiHero({
         return;
       }
 
-      canvas.width = pixelWidth;
-      canvas.height = pixelHeight;
+      if (canvas.width !== pixelWidth) canvas.width = pixelWidth;
+      if (canvas.height !== pixelHeight) canvas.height = pixelHeight;
       getDisplayCtx(canvas)?.setTransform(dpr, 0, 0, dpr, 0, 0);
       sizeRef.current = { width, height };
       gridRef.current = computeGridDimensions(width, height);
@@ -275,7 +359,14 @@ export function AsciiHero({
 
   useEffect(() => {
     const video = videoRef.current;
-    if (!video || !visible || !isPlaying) return;
+    if (!video || !visible || !isPlaying) {
+      resetCamera();
+      if (!video || !visible) {
+        camera.current.x = 0;
+        camera.current.y = 0;
+      }
+      return;
+    }
 
     let cancelled = false;
     let frameId: number | undefined;
@@ -309,7 +400,7 @@ export function AsciiHero({
       }
       video.pause();
     };
-  }, [visible, isPlaying, drawFrame]);
+  }, [visible, isPlaying, drawFrame, resetCamera]);
 
   return (
     <div
@@ -318,23 +409,25 @@ export function AsciiHero({
     >
       {hasVideo && (
         <video
+          key={scene.id}
           ref={videoRef}
           className="ascii-hero__video"
           muted
-          loop
+          loop={loop}
           playsInline
           preload="none"
           aria-hidden="true"
           tabIndex={-1}
+          onEnded={loop ? undefined : () => advanceScene()}
           onError={(event) => {
-            if (event.target === event.currentTarget) setPlayback('failed');
+            if (event.target === event.currentTarget) advanceScene(true);
           }}
         >
-          <source src={webmSrc} type="video/webm" />
+          <source src={webmSrc ?? scene.webm} type="video/webm" />
           <source
-            src={mp4Src}
+            src={mp4Src ?? scene.mp4}
             type="video/mp4"
-            onError={() => setPlayback('failed')}
+            onError={() => advanceScene(true)}
           />
         </video>
       )}
@@ -343,7 +436,18 @@ export function AsciiHero({
         ref={canvasRef}
         className="ascii-hero__canvas"
         aria-hidden="true"
+        onPointerMove={isPlaying && visible && isReady ? moveCamera : undefined}
+        onPointerLeave={resetCamera}
+        onPointerCancel={resetCamera}
       />
+
+      <span className="place">
+        <svg viewBox="0 0 24 24" aria-hidden="true">
+          <path d="M20 10c0 5-8 12-8 12S4 15 4 10a8 8 0 0 1 16 0Z" />
+          <circle cx="12" cy="10" r="2.6" />
+        </svg>
+        {(displayedScene ?? POSTER_SCENE).caption}
+      </span>
 
       {playback !== 'failed' && (
         <button

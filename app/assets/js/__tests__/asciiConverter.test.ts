@@ -1,5 +1,7 @@
 import {
   ASCII_RAMP,
+  applyHorizontalParallax,
+  computeCameraCrop,
   computeCoverCrop,
   computeGridDimensions,
   renderPixelsToAsciiCanvas,
@@ -48,6 +50,49 @@ describe('asciiConverter utilities', () => {
       expect(grid.cols).toBeGreaterThanOrEqual(80);
       expect(grid.cols).toBeLessThanOrEqual(110);
       expect(grid.rows).toBeGreaterThan(55);
+    });
+  });
+
+  describe('hero camera', () => {
+    it.each([[320, 568], [384, 216]])(
+      'pans vertically inside a %i by %i source without changing the aspect ratio',
+      (width, height) => {
+        const crop = computeCoverCrop(width, height, 920, 540, 0.48);
+        const up = computeCameraCrop(crop, height, -1);
+        const center = computeCameraCrop(crop, height, 0);
+        const down = computeCameraCrop(crop, height, 1);
+        expect(up.sy).toBeLessThan(center.sy);
+        expect(down.sy).toBeGreaterThan(center.sy);
+        for (const view of [up, center, down]) {
+          expect(view.sy).toBeGreaterThanOrEqual(0);
+          expect(view.sy + view.sh).toBeLessThanOrEqual(height);
+          expect(view.sw / view.sh).toBeCloseTo(920 / 540);
+          expect(view.sw).toBe(center.sw);
+        }
+        if (height === 568) expect(center).toEqual(crop);
+      }
+    );
+
+    it.each([-1, 1])('moves the foreground more than the sky and keeps both edges at x=%i', (x) => {
+      const grid = computeGridDimensions(550, 275, { minCols: 101, maxCols: 101 });
+      const pixels = new Uint8ClampedArray(grid.cols * grid.rows * 4);
+      for (let i = 0; i < pixels.length; i += 4) {
+        pixels[i] = ((i / 4) % grid.cols) * 2;
+        pixels[i + 3] = 255;
+      }
+      applyHorizontalParallax(
+        pixels, grid, { sx: 0, sy: 0, sw: 200, sh: 100 }, 100,
+        { horizonY: 0.46, shorelineY: 0.68 }, x
+      );
+      const red = (row: number, col: number) => pixels[(row * grid.cols + col) * 4];
+      const sky = (red(0, 50) - 100) * x;
+      const water = (red(grid.rows - 1, 50) - 100) * x;
+      expect(sky).toBeGreaterThan(0);
+      expect(water).toBeGreaterThan(sky);
+      for (let row = 0; row < grid.rows; row++) {
+        expect(red(row, 0)).toBe(0);
+        expect(red(row, 100)).toBe(200);
+      }
     });
   });
 

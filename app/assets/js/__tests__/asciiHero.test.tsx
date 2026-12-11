@@ -1,5 +1,6 @@
 import renderer, { act } from 'react-test-renderer';
 import AsciiHero from '../hero/asciiHero';
+import { HERO_SCENES, shuffleScenes } from '../hero/heroScenes';
 
 describe('AsciiHero Component', () => {
   const originalMatchMedia = window.matchMedia;
@@ -54,7 +55,7 @@ describe('AsciiHero Component', () => {
     const button = root.findByType('button');
 
     expect(video.props.muted).toBe(true);
-    expect(video.props.loop).toBe(true);
+    expect(video.props.loop).toBe(false);
     expect(video.props.playsInline).toBe(true);
     expect(sources).toHaveLength(2);
     expect(sources[0].props.type).toBe('video/webm');
@@ -62,6 +63,34 @@ describe('AsciiHero Component', () => {
     expect(canvas.props['aria-hidden']).toBe('true');
     expect(button.props['aria-label']).toBe('Pause ASCII animation');
     expect(button.props['aria-pressed']).toBe(false);
+    act(() => component!.unmount());
+  });
+
+  it('shuffles all three scenes without repeating at the start of the next cycle', () => {
+    const random = jest.spyOn(Math, 'random').mockReturnValue(0.99);
+    const first = shuffleScenes(HERO_SCENES);
+    expect(new Set(first)).toEqual(new Set(HERO_SCENES));
+    expect(first).toHaveLength(3);
+    const next = shuffleScenes(HERO_SCENES, first[0]);
+    expect(next[0]).not.toBe(first[0]);
+    expect(new Set(next)).toEqual(new Set(first));
+    random.mockReturnValue(0);
+    expect(shuffleScenes(HERO_SCENES)[0]).not.toBe(first[0]);
+  });
+
+  it('switches the video on end and reuses the same canvas and pause control', () => {
+    const component = mountWithVideo(document.createElement('video'));
+    const { root } = component;
+    const canvas = root.findByType('canvas');
+    const button = root.findByType('button');
+    for (let i = 0; i < 4; i++) {
+      const current = root.findByType('video');
+      act(() => current.props.onEnded());
+      expect(root.findByType('video')).not.toBe(current);
+      expect(root.findByType('canvas')).toBe(canvas);
+      expect(root.findByType('button')).toBe(button);
+    }
+    act(() => component.unmount());
   });
 
   it('toggles between Pause and Play when the control button is clicked', () => {
@@ -181,7 +210,7 @@ describe('AsciiHero Component', () => {
     act(() => component.unmount());
   });
 
-  it('uses decoded frames and stops scheduling them after the final source fails', () => {
+  it('skips failed scenes, loops the last playable one and stops if all sources fail', () => {
     const video = document.createElement('video');
     const frame = jest.fn().mockReturnValue(31);
     const cancel = jest.fn();
@@ -202,6 +231,11 @@ describe('AsciiHero Component', () => {
     act(() => sources[1].props.onError());
     expect(cancel).toHaveBeenCalledWith(31);
     expect(video.pause).toHaveBeenCalled();
+    expect(component.root.findByType('video').props.loop).toBe(false);
+    act(() => component.root.findAllByType('source')[1].props.onError());
+    expect(component.root.findByType('video').props.loop).toBe(true);
+    act(() => component.root.findAllByType('source')[1].props.onError());
+    expect(cancel).toHaveBeenCalledTimes(3);
     expect(component.root.findAllByType('button')).toHaveLength(0);
     act(() => component.unmount());
   });
