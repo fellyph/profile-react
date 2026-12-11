@@ -407,3 +407,205 @@ a {
     align-self: end;
   }
 }
+
+.talks-globe__hint {
+  font-family: "SFMono-Regular", Consolas, "Liberation Mono", Menlo, monospace;
+  font-size: 0.75rem;
+  color: rgba(255, 255, 255, 0.6);
+}
+
+.talks-globe__layout {
+  display: grid;
+  grid-template-columns: minmax(280px, 1.15fr) minmax(260px, 1fr);
+  gap: 1.5rem;
+  align-items: start;
+}
+
+.talks-globe__stage {
+  position: relative;
+  inline-size: 100%;
+  aspect-ratio: 1 / 1;
+  max-block-size: 460px;
+  background-color: #070708;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  border-radius: 8px;
+  overflow: clip;
+}
+
+.talks-globe__canvas {
+  display: block;
+  inline-size: 100%;
+  block-size: 100%;
+  cursor: grab;
+  touch-action: none;
+
+  &:active {
+    cursor: grabbing;
+  }
+}
+
+.talks-globe__canvas--pointer {
+  cursor: pointer;
+}
+
+.talks-globe__toggle {
+  position: absolute;
+  inset-inline-end: 0.75rem;
+  inset-block-end: 0.75rem;
+  padding: 0.35rem 0.7rem;
+  border: 1px solid rgba(255, 255, 255, 0.25);
+  border-radius: 999px;
+  background: rgba(7, 7, 8, 0.75);
+  color: rgba(255, 255, 255, 0.9);
+  font-family: "SFMono-Regular", Consolas, "Liberation Mono", Menlo, monospace;
+  font-size: 0.72rem;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  cursor: pointer;
+  transition: border-color 0.2s ease, background-color 0.2s ease;
+
+  &:hover {
+    border-color: rgba(255, 255, 255, 0.65);
+    background: rgba(7, 7, 8, 0.95);
+  }
+
+  &:focus-visible {
+    outline: 2px solid var(--secondary);
+    outline-offset: 2px;
+  }
+}
+
+.talks-globe__panel {
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+}
+
+.talks-globe__spotlight {
+  padding: 1rem 1.1rem;
+  background-color: #141414;
+  border: 1px solid rgba(255, 224, 130, 0.35);
+  border-radius: 6px;
+}
+
+.talks-globe__meta {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  margin-block-end: 0.45rem;
+  font-family: "SFMono-Regular", Consolas, "Liberation Mono", Menlo, monospace;
+  font-size: 0.75rem;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: #ffe082;
+}
+
+.talks-globe__talk-title {
+  margin: 0 0 0.5rem;
+  font-size: 1.1rem;
+  line-height: 1.35;
+}
+
+.talks-globe__location {
+  margin: 0;
+  font-size: 0.875rem;
+  color: rgba(255, 255, 255, 0.78);
+}
+
+.talks-globe__coords {
+  font-family: "SFMono-Regular", Consolas, "Liberation Mono", Menlo, monospace;
+  font-size: 0.75rem;
+  color: rgba(255, 255, 255, 0.52);
+}
+
+.talks-globe__link {
+  display: inline-block;
+  margin-block-start: 0.75rem;
+  background-color: transparent;
+  color: #ffe082;
+  padding: 0.15em 0;
+  font-size: 0.85rem;
+  border-block-end: 1px solid rgba(255, 224, 130, 0.45);
+
+  &:hover {
+    color: var(--secondary);
+    border-color: var(--secondary);
+  }
+
+  &:focus-visible {
+    outline: 2px solid var(--secondary);
+    outline-offset: 3px;
+  }
+}
+
+.talks-globe__list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.45rem;
+}
+
+.talks-globe__pin-btn {
+  display: grid;
+  grid-template-columns: auto 1fr auto;
+  align-items: center;
+  gap: 0.6rem;
+  inline-size: 100%;
+  padding: 0.55rem 0.75rem;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  border-radius: 6px;
+  background-color: #111112;
+  color: rgba(255, 255, 255, 0.85);
+  font-family: inherit;
+  font-size: 0.85rem;
+  text-align: start;
+  cursor: pointer;
+  transition: border-color 0.2s ease, background-color 0.2s ease;
+
+  &:hover {
+    border-color: rgba(255, 255, 255, 0.45);
+    background-color: #1a1a1c;
+  }
+
+  &:focus-visible {
+    outline: 2px solid var(--secondary);
+    outline-offset: 2px;
+  }
+}
+
+.talks-globe__pin-btn--active {
+  border-color: #ffe082;
+  background-color: #1c1a14;
+  color: var(--secondary);
+
+  & .talks-globe__pin-dot {
+    background-color: #ffe082;
+    box-shadow: 0 0 8px rgba(255, 224, 130, 0.8);
+  }
+}
+
+.talks-globe__pin-dot {
+  inline-size: 8px;
+  block-size: 8px;
+  border-radius: 50%;
+  background-color: #ff9e43;
+}
+
+.talks-globe__pin-city {
+  font-weight: bold;
+}
+
+.talks-globe__pin-event {
+  font-family: "SFMono-Regular", Consolas, "Liberation Mono", Menlo, monospace;
+  font-size: 0.72rem;
+  color: rgba(255, 255, 255, 0.6);
+}
+
+@media (max-width: 768px) {
+  .talks-globe__layout {
+    grid-template-columns: 1fr;
+  }
+}

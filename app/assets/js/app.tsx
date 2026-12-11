@@ -7,6 +7,7 @@ import {
   fetchBlogPosts,
   fetchYouTubeVideos,
 } from './feeds/feedClients';
+import AsciiTalksGlobe from './globe/asciiTalksGlobe';
 
 interface FeedState {
   items: FeedItem[];
@@ -74,6 +75,7 @@ const App = () => {
 
   return (
     <div className="content-feeds">
+      <AsciiTalksGlobe />
       <ContentSection
         title="Latest Blog Posts"
         sectionId="blog-posts-heading"
