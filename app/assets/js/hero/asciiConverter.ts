@@ -30,6 +30,19 @@ const COLOR_CACHE_MAX_SIZE = 8192;
 
 const rampLutCache = new Map<string, string[]>();
 const colorStringCache = new Map<number, string>();
+const charAdvanceCache = new Map<string, number>();
+
+function getColorString(colorKey: number): string {
+  let colorStr = colorStringCache.get(colorKey);
+  if (colorStr === undefined) {
+    if (colorStringCache.size >= COLOR_CACHE_MAX_SIZE) {
+      colorStringCache.clear();
+    }
+    colorStr = `rgb(${colorKey >> 16},${(colorKey >> 8) & 0xff},${colorKey & 0xff})`;
+    colorStringCache.set(colorKey, colorStr);
+  }
+  return colorStr;
+}
 
 function getRampLut(ramp: string): string[] {
   const cached = rampLutCache.get(ramp);
@@ -208,53 +221,107 @@ export function renderPixelsToAsciiCanvas(
 
   const lut = getRampLut(ramp);
 
-  ctx.font = `600 ${grid.fontSize}px "SFMono-Regular", Consolas, "Liberation Mono", Menlo, Courier, monospace`;
+  const font = `600 ${grid.fontSize}px "SFMono-Regular", Consolas, "Liberation Mono", Menlo, Courier, monospace`;
+  ctx.font = font;
   ctx.textBaseline = 'top';
   ctx.textAlign = 'left';
 
+  const canScale =
+    typeof ctx.measureText === 'function' &&
+    typeof ctx.save === 'function' &&
+    typeof ctx.scale === 'function' &&
+    typeof ctx.restore === 'function';
+
+  let charAdvance = 0;
+  if (canScale) {
+    const cachedAdvance = charAdvanceCache.get(font);
+    if (cachedAdvance !== undefined) {
+      charAdvance = cachedAdvance;
+    } else {
+      const measured = ctx.measureText('M').width;
+      if (Number.isFinite(measured) && measured > 0) {
+        charAdvance = measured;
+        charAdvanceCache.set(font, measured);
+      }
+    }
+  }
+
   let lastColorKey = -1;
   const { cols, rows, cellWidth, cellHeight } = grid;
+  const useHorizontalScale = canScale && charAdvance > 0;
+  const xStep = useHorizontalScale ? charAdvance : cellWidth;
 
-  for (let row = 0; row < rows; row++) {
-    const y = row * cellHeight;
-    let idx = row * cols * 4;
+  if (useHorizontalScale) {
+    ctx.save();
+    ctx.scale(cellWidth / charAdvance, 1);
+  }
 
-    for (let col = 0, x = 0; col < cols; col++, idx += 4, x += cellWidth) {
-      const r = pixels[idx];
-      const g = pixels[idx + 1];
-      const b = pixels[idx + 2];
+  try {
+    for (let row = 0; row < rows; row++) {
+      const y = row * cellHeight;
+      let idx = row * cols * 4;
+      let runColorKey = -1;
+      let runStartCol = 0;
+      let runText = '';
 
-      const rawLum = (54 * r + 183 * g + 19 * b) >> 8;
-      const char = lut[rawLum];
-      if (char === ' ') {
-        continue;
-      }
+      for (let col = 0; col < cols; col++, idx += 4) {
+        const r = pixels[idx];
+        const g = pixels[idx + 1];
+        const b = pixels[idx + 2];
 
-      const avg = (77 * r + 150 * g + 29 * b) >> 8;
-      const er = avg + (((r - avg) * 333) >> 8) + 14;
-      const eg = avg + (((g - avg) * 333) >> 8) + 14;
-      const eb = avg + (((b - avg) * 333) >> 8) + 14;
-
-      // Quantize to multiples of 4 to reduce fillStyle state changes
-      const qr = (er < 0 ? 0 : er > 255 ? 255 : er) & 0xfc;
-      const qg = (eg < 0 ? 0 : eg > 255 ? 255 : eg) & 0xfc;
-      const qb = (eb < 0 ? 0 : eb > 255 ? 255 : eb) & 0xfc;
-      const colorKey = (qr << 16) | (qg << 8) | qb;
-
-      if (colorKey !== lastColorKey) {
-        let colorStr = colorStringCache.get(colorKey);
-        if (colorStr === undefined) {
-          if (colorStringCache.size >= COLOR_CACHE_MAX_SIZE) {
-            colorStringCache.clear();
+        const rawLum = (54 * r + 183 * g + 19 * b) >> 8;
+        const char = lut[rawLum];
+        if (char === ' ') {
+          if (runColorKey !== -1) {
+            if (runColorKey !== lastColorKey) {
+              ctx.fillStyle = getColorString(runColorKey);
+              lastColorKey = runColorKey;
+            }
+            ctx.fillText(runText, runStartCol * xStep, y);
+            runColorKey = -1;
+            runText = '';
           }
-          colorStr = `rgb(${qr},${qg},${qb})`;
-          colorStringCache.set(colorKey, colorStr);
+          continue;
         }
-        ctx.fillStyle = colorStr;
-        lastColorKey = colorKey;
+
+        const avg = (77 * r + 150 * g + 29 * b) >> 8;
+        const er = avg + (((r - avg) * 333) >> 8) + 14;
+        const eg = avg + (((g - avg) * 333) >> 8) + 14;
+        const eb = avg + (((b - avg) * 333) >> 8) + 14;
+
+        // Quantize to multiples of 8 (32 levels/channel) to lengthen runs and reduce fillStyle changes
+        const qr = (er < 0 ? 0 : er > 255 ? 255 : er) & 0xf8;
+        const qg = (eg < 0 ? 0 : eg > 255 ? 255 : eg) & 0xf8;
+        const qb = (eb < 0 ? 0 : eb > 255 ? 255 : eb) & 0xf8;
+        const colorKey = (qr << 16) | (qg << 8) | qb;
+
+        if (colorKey === runColorKey) {
+          runText += char;
+        } else {
+          if (runColorKey !== -1) {
+            if (runColorKey !== lastColorKey) {
+              ctx.fillStyle = getColorString(runColorKey);
+              lastColorKey = runColorKey;
+            }
+            ctx.fillText(runText, runStartCol * xStep, y);
+          }
+          runColorKey = colorKey;
+          runStartCol = col;
+          runText = char;
+        }
       }
 
-      ctx.fillText(char, x, y);
+      if (runColorKey !== -1) {
+        if (runColorKey !== lastColorKey) {
+          ctx.fillStyle = getColorString(runColorKey);
+          lastColorKey = runColorKey;
+        }
+        ctx.fillText(runText, runStartCol * xStep, y);
+      }
+    }
+  } finally {
+    if (useHorizontalScale) {
+      ctx.restore();
     }
   }
 }

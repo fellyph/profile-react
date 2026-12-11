@@ -129,5 +129,101 @@ describe('asciiConverter utilities', () => {
       expect(fillText).toHaveBeenCalledWith(expect.any(String), 10, 0);
       expect(mockCtx.fillStyle).toMatch(/^rgb\(\d+,\d+,\d+\)$/);
     });
+
+    it('batches consecutive same-color pixels into one fillText call and splits on spaces or color changes', () => {
+      const drawnRuns: Array<{ text: string; x: number; y: number; fillStyle: string }> = [];
+      const mockCtx = {
+        fillStyle: '',
+        font: '',
+        textBaseline: '',
+        textAlign: '',
+        fillRect: jest.fn(),
+        fillText: jest.fn((text: string, x: number, y: number) => {
+          drawnRuns.push({ text, x, y, fillStyle: String(mockCtx.fillStyle) });
+        }),
+      } as unknown as CanvasRenderingContext2D;
+
+      // 6x1 row: [amber, amber, space, amber, cyan, cyan]
+      const pixels = new Uint8ClampedArray([
+        255, 190, 60, 255,
+        255, 191, 61, 255,
+        0, 0, 0, 255,
+        255, 190, 60, 255,
+        40, 220, 255, 255,
+        40, 220, 255, 255,
+      ]);
+
+      renderPixelsToAsciiCanvas(
+        mockCtx,
+        pixels,
+        { cols: 6, rows: 1, cellWidth: 10, cellHeight: 16, fontSize: 16 },
+        60,
+        16
+      );
+
+      expect(drawnRuns).toHaveLength(3);
+      expect(drawnRuns[0].text).toHaveLength(2);
+      expect(drawnRuns[0].x).toBe(0);
+      expect(drawnRuns[0].y).toBe(0);
+      expect(drawnRuns[1].text).toHaveLength(1);
+      expect(drawnRuns[1].x).toBe(30);
+      expect(drawnRuns[1].fillStyle).toBe(drawnRuns[0].fillStyle);
+      expect(drawnRuns[2].text).toHaveLength(2);
+      expect(drawnRuns[2].x).toBe(40);
+      expect(drawnRuns[2].fillStyle).not.toBe(drawnRuns[0].fillStyle);
+
+      for (const run of drawnRuns) {
+        expect(run.text).not.toContain(' ');
+        const match = /^rgb\((\d+),(\d+),(\d+)\)$/.exec(run.fillStyle);
+        expect(match).not.toBeNull();
+        expect(Number(match![1]) % 8).toBe(0);
+        expect(Number(match![2]) % 8).toBe(0);
+        expect(Number(match![3]) % 8).toBe(0);
+      }
+    });
+
+    it('aligns batched runs with horizontal scaling when canvas measurement and transform APIs exist', () => {
+      const save = jest.fn();
+      const scale = jest.fn();
+      const restore = jest.fn();
+      const measureText = jest.fn(() => ({ width: 8 }));
+      const fillText = jest.fn();
+      const mockCtx = {
+        fillStyle: '',
+        font: '',
+        textBaseline: '',
+        textAlign: '',
+        fillRect: jest.fn(),
+        fillText,
+        measureText,
+        save,
+        scale,
+        restore,
+      } as unknown as CanvasRenderingContext2D;
+
+      // 4x1 row: [amber, amber, space, cyan]
+      const pixels = new Uint8ClampedArray([
+        255, 190, 60, 255,
+        255, 190, 60, 255,
+        0, 0, 0, 255,
+        40, 220, 255, 255,
+      ]);
+
+      renderPixelsToAsciiCanvas(
+        mockCtx,
+        pixels,
+        { cols: 4, rows: 1, cellWidth: 10, cellHeight: 18, fontSize: 19 },
+        40,
+        18
+      );
+
+      expect(measureText).toHaveBeenCalledWith('M');
+      expect(save).toHaveBeenCalledTimes(1);
+      expect(scale).toHaveBeenCalledWith(10 / 8, 1);
+      expect(restore).toHaveBeenCalledTimes(1);
+      expect(fillText).toHaveBeenCalledTimes(2);
+      expect(fillText).toHaveBeenNthCalledWith(1, expect.stringMatching(/^\S{2}$/), 0, 0);
+      expect(fillText).toHaveBeenNthCalledWith(2, expect.stringMatching(/^\S$/), 24, 0);
+    });
   });
 });
