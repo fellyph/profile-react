@@ -192,14 +192,12 @@ describe('AsciiHero Component', () => {
       willReadFrequently: true,
     });
 
-    // Animation tick at the same video timestamp skips redundant draw
     act(() => {
       const nextTick = rafCallbacks.shift();
       nextTick?.(100);
     });
     expect(samplerCtx.drawImage).toHaveBeenCalledTimes(initialDraws);
 
-    // Advancing video.currentTime draws a new frame without re-fetching contexts
     mockVideo.currentTime = 0.55;
     act(() => {
       const nextTick = rafCallbacks.shift();
@@ -209,13 +207,11 @@ describe('AsciiHero Component', () => {
     expect(displayGetContext).toHaveBeenCalledTimes(1);
     expect(samplerGetContext).toHaveBeenCalledTimes(1);
 
-    // Seeking forces a redraw even if currentTime did not change
     act(() => {
       (listeners.seeked || []).forEach((fn) => fn());
     });
     expect(samplerCtx.drawImage).toHaveBeenCalledTimes(initialDraws + 2);
 
-    // Updating ramp forces a redraw
     const drawsBeforeRampChange = (samplerCtx.drawImage as jest.Mock).mock.calls
       .length;
     act(() => {

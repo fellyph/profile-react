@@ -217,7 +217,6 @@ export function AsciiHero({
       const playPromise = video.play();
       if (playPromise && typeof playPromise.catch === 'function') {
         playPromise.catch(() => {
-          // Autoplay blocked by browser policy; show static frame and let user press Play
           isPlayingRef.current = false;
           setIsPlaying(false);
           stopLoop();

@@ -27,10 +27,20 @@ const DEFAULT_MAX_COLS = 260;
 const DEFAULT_TARGET_CHAR_WIDTH = 5.5;
 const DEFAULT_CHAR_ASPECT_RATIO = 0.6;
 const COLOR_CACHE_MAX_SIZE = 8192;
+const LUMINANCE_CONTRAST_GAIN = 1.18;
+const COLOR_SATURATION_GAIN = 1.3;
+const COLOR_SHADOW_LIFT = 14;
+const COLOR_QUANTIZE_MASK = 0xf8;
+const FIXED_SATURATION_SCALE = Math.round(COLOR_SATURATION_GAIN * 256);
 
 const rampLutCache = new Map<string, string[]>();
 const colorStringCache = new Map<number, string>();
 const charAdvanceCache = new Map<string, number>();
+
+function stretchLuminance(raw: number): number {
+  const stretched = clamp((raw / 255 - 0.5) * LUMINANCE_CONTRAST_GAIN + 0.5, 0, 1);
+  return Math.round(stretched * 255);
+}
 
 function getColorString(colorKey: number): string {
   let colorStr = colorStringCache.get(colorKey);
@@ -53,8 +63,7 @@ function getRampLut(ramp: string): string[] {
   const rampLen = ramp.length;
   const lut = new Array<string>(256);
   for (let i = 0; i < 256; i++) {
-    const stretched = clamp((i / 255 - 0.5) * 1.18 + 0.5, 0, 1);
-    const lum = Math.round(stretched * 255);
+    const lum = stretchLuminance(i);
     const charIndex = Math.min(rampLen - 1, Math.floor((lum / 255) * rampLen));
     lut[i] = ramp[charIndex];
   }
@@ -63,29 +72,15 @@ function getRampLut(ramp: string): string[] {
   return lut;
 }
 
-/**
- * Clamp a numeric value into the inclusive [min, max] range.
- */
 export function clamp(value: number, min: number, max: number): number {
   return Math.min(max, Math.max(min, value));
 }
 
-/**
- * Compute perceptual luminance (0..255) using Rec. 709 coefficients
- * with gentle contrast expansion so ocean waves, clouds, and sun
- * span the full ASCII ramp clearly.
- */
 export function computeLuminance(r: number, g: number, b: number): number {
   const raw = 0.2126 * r + 0.7152 * g + 0.0722 * b;
-  const normalized = raw / 255;
-  // Slight S-curve / contrast stretch around mid-tones
-  const stretched = clamp((normalized - 0.5) * 1.18 + 0.5, 0, 1);
-  return Math.round(stretched * 255);
+  return stretchLuminance(raw);
 }
 
-/**
- * Map an RGB pixel to a character from the ASCII luminance ramp.
- */
 export function luminanceToAsciiChar(
   r: number,
   g: number,
@@ -103,39 +98,38 @@ export function luminanceToAsciiChar(
   return ramp[index];
 }
 
-/**
- * Gently boost color saturation and lift deep shadows so colored ASCII
- * characters stay vivid and legible on a pure black background.
- */
 export function enhanceSunsetColor(
   r: number,
   g: number,
   b: number
 ): [number, number, number] {
   const avg = 0.299 * r + 0.587 * g + 0.114 * b;
-  const saturation = 1.3;
-  const lift = 14;
 
-  const nr = clamp(Math.round(avg + (r - avg) * saturation + lift), 0, 255);
-  const ng = clamp(Math.round(avg + (g - avg) * saturation + lift), 0, 255);
-  const nb = clamp(Math.round(avg + (b - avg) * saturation + lift), 0, 255);
+  const nr = clamp(
+    Math.round(avg + (r - avg) * COLOR_SATURATION_GAIN + COLOR_SHADOW_LIFT),
+    0,
+    255
+  );
+  const ng = clamp(
+    Math.round(avg + (g - avg) * COLOR_SATURATION_GAIN + COLOR_SHADOW_LIFT),
+    0,
+    255
+  );
+  const nb = clamp(
+    Math.round(avg + (b - avg) * COLOR_SATURATION_GAIN + COLOR_SHADOW_LIFT),
+    0,
+    255
+  );
 
   return [nr, ng, nb];
 }
 
-/**
- * Compute source crop rectangle for CSS `object-fit: cover` behavior
- * centered horizontally and positioned vertically at `focalY` (0..1).
- * For video-meia-praia.mp4 (480x854), focalY ~ 0.48 centers on the sun,
- * horizon clouds, and rolling ocean waves on wide desktop viewports
- * while revealing more vertical sky & sandy beach on tall mobile screens.
- */
 export function computeCoverCrop(
   videoWidth: number,
   videoHeight: number,
   targetWidth: number,
   targetHeight: number,
-  focalY: number = 0.48
+  focalY: number = 0.5
 ): CropRect {
   if (
     videoWidth <= 0 ||
@@ -150,7 +144,6 @@ export function computeCoverCrop(
   const targetAspect = targetWidth / targetHeight;
 
   if (targetAspect > videoAspect) {
-    // Target is wider than source (e.g. desktop hero with portrait video): crop vertically
     const sw = videoWidth;
     const sh = Math.min(videoHeight, videoWidth / targetAspect);
     const maxSy = videoHeight - sh;
@@ -159,18 +152,12 @@ export function computeCoverCrop(
     return { sx: 0, sy, sw, sh };
   }
 
-  // Target is taller/narrower than source: crop horizontally, centered
   const sh = videoHeight;
   const sw = Math.min(videoWidth, videoHeight * targetAspect);
   const sx = (videoWidth - sw) / 2;
   return { sx, sy: 0, sw, sh };
 }
 
-/**
- * Calculate responsive ASCII grid dimensions for a container, targeting
- * high-resolution ~220-260 columns on desktop and scaling down cleanly
- * on mobile while respecting monospace character proportions.
- */
 export function computeGridDimensions(
   containerWidth: number,
   containerHeight: number,
@@ -200,10 +187,6 @@ export function computeGridDimensions(
   };
 }
 
-/**
- * Render an RGBA pixel buffer (cols * rows * 4 bytes) as colored ASCII
- * characters onto a 2D canvas context.
- */
 export function renderPixelsToAsciiCanvas(
   ctx: CanvasRenderingContext2D,
   pixels: Uint8ClampedArray,
@@ -285,14 +268,13 @@ export function renderPixelsToAsciiCanvas(
         }
 
         const avg = (77 * r + 150 * g + 29 * b) >> 8;
-        const er = avg + (((r - avg) * 333) >> 8) + 14;
-        const eg = avg + (((g - avg) * 333) >> 8) + 14;
-        const eb = avg + (((b - avg) * 333) >> 8) + 14;
+        const er = avg + (((r - avg) * FIXED_SATURATION_SCALE) >> 8) + COLOR_SHADOW_LIFT;
+        const eg = avg + (((g - avg) * FIXED_SATURATION_SCALE) >> 8) + COLOR_SHADOW_LIFT;
+        const eb = avg + (((b - avg) * FIXED_SATURATION_SCALE) >> 8) + COLOR_SHADOW_LIFT;
 
-        // Quantize to multiples of 8 (32 levels/channel) to lengthen runs and reduce fillStyle changes
-        const qr = (er < 0 ? 0 : er > 255 ? 255 : er) & 0xf8;
-        const qg = (eg < 0 ? 0 : eg > 255 ? 255 : eg) & 0xf8;
-        const qb = (eb < 0 ? 0 : eb > 255 ? 255 : eb) & 0xf8;
+        const qr = (er < 0 ? 0 : er > 255 ? 255 : er) & COLOR_QUANTIZE_MASK;
+        const qg = (eg < 0 ? 0 : eg > 255 ? 255 : eg) & COLOR_QUANTIZE_MASK;
+        const qb = (eb < 0 ? 0 : eb > 255 ? 255 : eb) & COLOR_QUANTIZE_MASK;
         const colorKey = (qr << 16) | (qg << 8) | qb;
 
         if (colorKey === runColorKey) {

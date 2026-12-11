@@ -110,7 +110,6 @@ describe('asciiConverter utilities', () => {
         fillText,
       } as unknown as CanvasRenderingContext2D;
 
-      // 2x1 grid: first pixel pure black (space -> skipped), second pixel bright amber (drawn)
       const pixels = new Uint8ClampedArray([
         0, 0, 0, 255,
         255, 190, 60, 255,
@@ -143,7 +142,6 @@ describe('asciiConverter utilities', () => {
         }),
       } as unknown as CanvasRenderingContext2D;
 
-      // 6x1 row: [amber, amber, space, amber, cyan, cyan]
       const pixels = new Uint8ClampedArray([
         255, 190, 60, 255,
         255, 191, 61, 255,
@@ -201,7 +199,6 @@ describe('asciiConverter utilities', () => {
         restore,
       } as unknown as CanvasRenderingContext2D;
 
-      // 4x1 row: [amber, amber, space, cyan]
       const pixels = new Uint8ClampedArray([
         255, 190, 60, 255,
         255, 190, 60, 255,

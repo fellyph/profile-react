@@ -15,10 +15,6 @@ a {
   padding: 0.1em 0.2em;
 }
 
-/*
- * hero & ASCII animation
- */
-
 .hero {
   position: relative;
   isolation: isolate;
@@ -139,10 +135,6 @@ a {
   pointer-events: none;
 }
 
-/*
- * header
- */
-
 .header {
   flex: 1;
   display: flex;
@@ -246,9 +238,6 @@ a {
   }
 }
 
-/*
- * about
- */
 .about {
   p {
     margin: 0 0 1em 0;
@@ -269,10 +258,6 @@ a {
     font-style: italic;
   }
 }
-
-/*
- * jobs
- */
 
 .jobs {
   column-count: 4;
