@@ -161,26 +161,38 @@ a {
     }
 
     & a {
-      display: inline-block;
-      width: 30px;
-      height: 30px;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      width: 44px;
+      height: 44px;
+      box-sizing: border-box;
       border-radius: 50%;
       background-color: var(--primary);
-      color: #333;
-      font-size: 1.8em;
-      text-align: center;
-      padding: 0.3em;
+      color: #222;
+      padding: 0;
       background-image: radial-gradient(circle at center, var(--secondary) 50%, var(--primary) 50%);
       background-size: 200%;
       background-repeat: no-repeat;
       background-position: 50%;
-      transition: 200ms all linear;
+      transition: background-position 200ms linear, color 200ms linear;
       border: 3px solid var(--secondary);
 
       &:hover {
         background-position: 200%;
         color: var(--secondary);
       }
+
+      &:focus-visible {
+        outline: 2px solid var(--secondary);
+        outline-offset: 3px;
+      }
+    }
+
+    & .social-icon {
+      display: block;
+      width: 20px;
+      height: 20px;
     }
   }
 }
