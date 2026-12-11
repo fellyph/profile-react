@@ -419,7 +419,7 @@ export function AsciiTalksGlobe({ talks = RECENT_TALKS }: AsciiTalksGlobeProps) 
             aria-label={
               isAutoRotating
                 ? 'Pause globe rotation'
-                : 'Resume globe rotation'
+                : 'Spin globe'
             }
             aria-pressed={!isAutoRotating}
           >
