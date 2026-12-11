@@ -1,16 +1,19 @@
-@use 'variable' as *;
+:root {
+  --primary: black;
+  --secondary: white;
+}
 
 body {
-  background-color: $primary;
-  color: $secondary;
+  background-color: var(--primary);
+  color: var(--secondary);
   font-family: 'Arvo', serif;
   margin: 0;
   padding: 0;
 }
 
 a {
-  background-color: $secondary;
-  color: $primary;
+  background-color: var(--secondary);
+  color: var(--primary);
   text-decoration: none;
   padding: 0.1em 0.2em;
 }
@@ -23,7 +26,7 @@ a {
   display: flex;
   flex-direction: column;
   overflow: hidden;
-  background-color: $primary;
+  background-color: var(--primary);
 }
 
 .ascii-hero {
@@ -85,11 +88,11 @@ a {
   &:hover {
     background: rgba(0, 0, 0, 0.82);
     border-color: rgba(255, 255, 255, 0.65);
-    color: $secondary;
+    color: var(--secondary);
   }
 
   &:focus-visible {
-    outline: 2px solid $secondary;
+    outline: 2px solid var(--secondary);
     outline-offset: 2px;
   }
 }
@@ -117,7 +120,7 @@ a {
       rgba(0, 0, 0, 0.04) 28%,
       rgba(0, 0, 0, 0.18) 68%,
       rgba(0, 0, 0, 0.8) 91%,
-      $primary 100%
+      var(--primary) 100%
     );
 }
 
@@ -147,35 +150,36 @@ a {
   text-align: right;
   pointer-events: auto;
 
-  .links {
+  & .links {
     list-style: none;
     padding: 0;
-    .item {
+
+    & .item {
       display: inline-block;
-      margin-left: 0.5em;
+      margin-inline-start: 0.5em;
       cursor: pointer;
     }
 
-    a {
+    & a {
       display: inline-block;
       width: 30px;
       height: 30px;
       border-radius: 50%;
-      background-color: $primary;
+      background-color: var(--primary);
       color: #333;
       font-size: 1.8em;
       text-align: center;
       padding: 0.3em;
-      background-image: radial-gradient(circle at center, $secondary 50%, $primary 50%);
+      background-image: radial-gradient(circle at center, var(--secondary) 50%, var(--primary) 50%);
       background-size: 200%;
       background-repeat: no-repeat;
       background-position: 50%;
       transition: 200ms all linear;
-      border: 3px solid $secondary;
+      border: 3px solid var(--secondary);
 
       &:hover {
         background-position: 200%;
-        color: $secondary;
+        color: var(--secondary);
       }
     }
   }
@@ -239,22 +243,21 @@ a {
 }
 
 .about {
-  p {
+  & p {
     margin: 0 0 1em 0;
   }
 }
-
 
 .skills {
   padding: 0;
   margin: 0;
 
-  .skill {
-    background: $secondary;
-    color: $primary;
+  & .skill {
+    background: var(--secondary);
+    color: var(--primary);
     display: inline-block;
     padding: 0.3em;
-    margin-right: 0.3em;
+    margin-inline-end: 0.3em;
     font-style: italic;
   }
 }
@@ -263,50 +266,51 @@ a {
   column-count: 4;
   width: 100%;
 
-  .thumb {
+  & .thumb {
     margin: 0;
   }
 
-  .job {
+  & .job {
     display: inline-block;
     margin: 0 0 1.2em;
     width: 100%;
     break-inside: avoid-column;
     background-color: #1a1a1a;
 
-    img {
+    & img {
       max-width: 100%;
       height: auto;
     }
   }
 
-  .title {
+  & .title {
     font-weight: normal;
     padding: 0.8rem 0.8rem 0.3rem 0.8rem;
     margin-bottom: 0;
   }
 
-  .description {
+  & .description {
     padding: 0 0.8rem;
     font-size: 0.8em;
   }
 
-  .fetures {
+  & .fetures {
     padding: 0 0.8em 0.8em 0.8em;
     margin: 0;
     list-style: none;
     font-size: 0.8em;
 
-    li {
+    & li {
       margin-bottom: 0.2em;
     }
 
-    a {
-      background: $primary;
-      color: $secondary;
+    & a {
+      background: var(--primary);
+      color: var(--secondary);
+
       &:hover {
-        background: $secondary;
-        color: $primary;
+        background: var(--secondary);
+        color: var(--primary);
       }
     }
   }

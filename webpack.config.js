@@ -38,18 +38,9 @@ module.exports = {
         type: 'asset/resource'
       },
       {
-        test: /\.scss$/,
+        test: /\.css$/,
         exclude: /node_modules/,
-        use: [
-          MiniCssExtractPlugin.loader,
-          'css-loader',
-          {
-            loader: 'sass-loader',
-            options: {
-              api: 'modern'
-            }
-          }
-        ]
+        use: [MiniCssExtractPlugin.loader, 'css-loader']
       },
       {
         test: /\.(ts|tsx|js|jsx)$/,
