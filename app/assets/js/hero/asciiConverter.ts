@@ -1,4 +1,4 @@
-export const ASCII_RAMP = ' .:-=+*#%@';
+export const ASCII_RAMP = ' .,:;-~=+*oO0#%&@';
 
 export interface CropRect {
   sx: number;
@@ -22,9 +22,9 @@ export interface GridOptions {
   charAspectRatio?: number;
 }
 
-const DEFAULT_MIN_COLS = 56;
-const DEFAULT_MAX_COLS = 140;
-const DEFAULT_TARGET_CHAR_WIDTH = 10.5;
+const DEFAULT_MIN_COLS = 80;
+const DEFAULT_MAX_COLS = 260;
+const DEFAULT_TARGET_CHAR_WIDTH = 5.5;
 const DEFAULT_CHAR_ASPECT_RATIO = 0.6;
 
 /**
@@ -132,8 +132,8 @@ export function computeCoverCrop(
 
 /**
  * Calculate responsive ASCII grid dimensions for a container, targeting
- * ~110-140 columns on desktop and scaling down cleanly on mobile while
- * respecting monospace character proportions.
+ * high-resolution ~220-260 columns on desktop and scaling down cleanly
+ * on mobile while respecting monospace character proportions.
  */
 export function computeGridDimensions(
   containerWidth: number,
@@ -153,7 +153,7 @@ export function computeGridDimensions(
   const cellWidth = safeWidth / cols;
   const cellHeight = cellWidth / charAspectRatio;
   const rows = Math.max(1, Math.ceil(safeHeight / cellHeight));
-  const fontSize = Math.max(8, Math.round(cellHeight * 1.05));
+  const fontSize = Math.max(6, Math.round(cellHeight * 1.08));
 
   return {
     cols,
@@ -179,11 +179,16 @@ export function renderPixelsToAsciiCanvas(
   ctx.fillStyle = '#000000';
   ctx.fillRect(0, 0, canvasWidth, canvasHeight);
 
+  const rampLen = ramp.length;
+  if (!rampLen) {
+    return;
+  }
+
   ctx.font = `600 ${grid.fontSize}px "SFMono-Regular", Consolas, "Liberation Mono", Menlo, Courier, monospace`;
   ctx.textBaseline = 'top';
   ctx.textAlign = 'left';
 
-  let lastFillStyle = '';
+  let lastColorKey = -1;
   const { cols, rows, cellWidth, cellHeight } = grid;
 
   for (let row = 0; row < rows; row++) {
@@ -196,21 +201,30 @@ export function renderPixelsToAsciiCanvas(
       const g = pixels[idx + 1];
       const b = pixels[idx + 2];
 
-      const char = luminanceToAsciiChar(r, g, b, ramp);
+      const rawLum = 0.2126 * r + 0.7152 * g + 0.0722 * b;
+      const stretched = (rawLum / 255 - 0.5) * 1.18 + 0.5;
+      const clampedLum = stretched < 0 ? 0 : stretched > 1 ? 1 : stretched;
+      const lum = Math.round(clampedLum * 255);
+      const charIndex = Math.min(rampLen - 1, Math.floor((lum / 255) * rampLen));
+      const char = ramp[charIndex];
       if (char === ' ') {
         continue;
       }
 
-      const [er, eg, eb] = enhanceSunsetColor(r, g, b);
-      // Quantize to multiples of 4 to reduce fillStyle state changes
-      const qr = er & 0xfc;
-      const qg = eg & 0xfc;
-      const qb = eb & 0xfc;
-      const fillStyle = `rgb(${qr},${qg},${qb})`;
+      const avg = 0.299 * r + 0.587 * g + 0.114 * b;
+      const er = Math.round(avg + (r - avg) * 1.3 + 14);
+      const eg = Math.round(avg + (g - avg) * 1.3 + 14);
+      const eb = Math.round(avg + (b - avg) * 1.3 + 14);
 
-      if (fillStyle !== lastFillStyle) {
-        ctx.fillStyle = fillStyle;
-        lastFillStyle = fillStyle;
+      // Quantize to multiples of 4 to reduce fillStyle state changes
+      const qr = (er < 0 ? 0 : er > 255 ? 255 : er) & 0xfc;
+      const qg = (eg < 0 ? 0 : eg > 255 ? 255 : eg) & 0xfc;
+      const qb = (eb < 0 ? 0 : eb > 255 ? 255 : eb) & 0xfc;
+      const colorKey = (qr << 16) | (qg << 8) | qb;
+
+      if (colorKey !== lastColorKey) {
+        ctx.fillStyle = `rgb(${qr},${qg},${qb})`;
+        lastColorKey = colorKey;
       }
 
       ctx.fillText(char, col * cellWidth, y);

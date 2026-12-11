@@ -81,19 +81,19 @@ describe('asciiConverter utilities', () => {
   });
 
   describe('computeGridDimensions', () => {
-    it('targets ~110-140 columns on desktop viewports', () => {
+    it('targets high-resolution ~220-260 columns on desktop viewports', () => {
       const grid = computeGridDimensions(1366, 680);
-      expect(grid.cols).toBeGreaterThanOrEqual(110);
-      expect(grid.cols).toBeLessThanOrEqual(140);
-      expect(grid.rows).toBeGreaterThan(20);
-      expect(grid.fontSize).toBeGreaterThanOrEqual(8);
+      expect(grid.cols).toBeGreaterThanOrEqual(220);
+      expect(grid.cols).toBeLessThanOrEqual(260);
+      expect(grid.rows).toBeGreaterThan(55);
+      expect(grid.fontSize).toBeGreaterThanOrEqual(6);
     });
 
-    it('scales down cleanly to readable density on mobile viewports', () => {
+    it('scales down cleanly to readable high density on mobile viewports', () => {
       const grid = computeGridDimensions(375, 560);
-      expect(grid.cols).toBeGreaterThanOrEqual(56);
-      expect(grid.cols).toBeLessThanOrEqual(72);
-      expect(grid.rows).toBeGreaterThan(30);
+      expect(grid.cols).toBeGreaterThanOrEqual(80);
+      expect(grid.cols).toBeLessThanOrEqual(110);
+      expect(grid.rows).toBeGreaterThan(55);
     });
   });
 
