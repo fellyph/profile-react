@@ -2,8 +2,8 @@ import meiaPraiaMp4 from '../../video/meia-praia.mp4';
 import meiaPraiaWebm from '../../video/meia-praia.webm';
 import cliffMp4 from '../../video/porto-de-mos.mp4';
 import cliffWebm from '../../video/porto-de-mos.webm';
-import harborMp4 from '../../video/praia-da-batata.mp4';
-import harborWebm from '../../video/praia-da-batata.webm';
+import batataMp4 from '../../video/praia-da-batata.mp4';
+import batataWebm from '../../video/praia-da-batata.webm';
 
 // Vertical landmarks are fractions of the uncropped source frame.
 export interface HeroScene {
@@ -40,11 +40,11 @@ export const HERO_SCENES: readonly HeroScene[] = [
   {
     id: 'praia-da-batata',
     caption: 'Praia da Batata, Portugal',
-    mp4: harborMp4,
-    webm: harborWebm,
-    focalY: 0.5,
-    horizonY: 0.4,
-    shorelineY: 0.87,
+    mp4: batataMp4,
+    webm: batataWebm,
+    focalY: 0.57,
+    horizonY: 0.55,
+    shorelineY: 0.75,
   },
 ];
 
