@@ -26,6 +26,29 @@ const DEFAULT_MIN_COLS = 80;
 const DEFAULT_MAX_COLS = 260;
 const DEFAULT_TARGET_CHAR_WIDTH = 5.5;
 const DEFAULT_CHAR_ASPECT_RATIO = 0.6;
+const COLOR_CACHE_MAX_SIZE = 8192;
+
+const rampLutCache = new Map<string, string[]>();
+const colorStringCache = new Map<number, string>();
+
+function getRampLut(ramp: string): string[] {
+  const cached = rampLutCache.get(ramp);
+  if (cached) {
+    return cached;
+  }
+
+  const rampLen = ramp.length;
+  const lut = new Array<string>(256);
+  for (let i = 0; i < 256; i++) {
+    const stretched = clamp((i / 255 - 0.5) * 1.18 + 0.5, 0, 1);
+    const lum = Math.round(stretched * 255);
+    const charIndex = Math.min(rampLen - 1, Math.floor((lum / 255) * rampLen));
+    lut[i] = ramp[charIndex];
+  }
+
+  rampLutCache.set(ramp, lut);
+  return lut;
+}
 
 /**
  * Clamp a numeric value into the inclusive [min, max] range.
@@ -179,10 +202,11 @@ export function renderPixelsToAsciiCanvas(
   ctx.fillStyle = '#000000';
   ctx.fillRect(0, 0, canvasWidth, canvasHeight);
 
-  const rampLen = ramp.length;
-  if (!rampLen) {
+  if (!ramp.length) {
     return;
   }
+
+  const lut = getRampLut(ramp);
 
   ctx.font = `600 ${grid.fontSize}px "SFMono-Regular", Consolas, "Liberation Mono", Menlo, Courier, monospace`;
   ctx.textBaseline = 'top';
@@ -193,28 +217,23 @@ export function renderPixelsToAsciiCanvas(
 
   for (let row = 0; row < rows; row++) {
     const y = row * cellHeight;
-    const rowOffset = row * cols;
+    let idx = row * cols * 4;
 
-    for (let col = 0; col < cols; col++) {
-      const idx = (rowOffset + col) * 4;
+    for (let col = 0, x = 0; col < cols; col++, idx += 4, x += cellWidth) {
       const r = pixels[idx];
       const g = pixels[idx + 1];
       const b = pixels[idx + 2];
 
-      const rawLum = 0.2126 * r + 0.7152 * g + 0.0722 * b;
-      const stretched = (rawLum / 255 - 0.5) * 1.18 + 0.5;
-      const clampedLum = stretched < 0 ? 0 : stretched > 1 ? 1 : stretched;
-      const lum = Math.round(clampedLum * 255);
-      const charIndex = Math.min(rampLen - 1, Math.floor((lum / 255) * rampLen));
-      const char = ramp[charIndex];
+      const rawLum = (54 * r + 183 * g + 19 * b) >> 8;
+      const char = lut[rawLum];
       if (char === ' ') {
         continue;
       }
 
-      const avg = 0.299 * r + 0.587 * g + 0.114 * b;
-      const er = Math.round(avg + (r - avg) * 1.3 + 14);
-      const eg = Math.round(avg + (g - avg) * 1.3 + 14);
-      const eb = Math.round(avg + (b - avg) * 1.3 + 14);
+      const avg = (77 * r + 150 * g + 29 * b) >> 8;
+      const er = avg + (((r - avg) * 333) >> 8) + 14;
+      const eg = avg + (((g - avg) * 333) >> 8) + 14;
+      const eb = avg + (((b - avg) * 333) >> 8) + 14;
 
       // Quantize to multiples of 4 to reduce fillStyle state changes
       const qr = (er < 0 ? 0 : er > 255 ? 255 : er) & 0xfc;
@@ -223,11 +242,19 @@ export function renderPixelsToAsciiCanvas(
       const colorKey = (qr << 16) | (qg << 8) | qb;
 
       if (colorKey !== lastColorKey) {
-        ctx.fillStyle = `rgb(${qr},${qg},${qb})`;
+        let colorStr = colorStringCache.get(colorKey);
+        if (colorStr === undefined) {
+          if (colorStringCache.size >= COLOR_CACHE_MAX_SIZE) {
+            colorStringCache.clear();
+          }
+          colorStr = `rgb(${qr},${qg},${qb})`;
+          colorStringCache.set(colorKey, colorStr);
+        }
+        ctx.fillStyle = colorStr;
         lastColorKey = colorKey;
       }
 
-      ctx.fillText(char, col * cellWidth, y);
+      ctx.fillText(char, x, y);
     }
   }
 }

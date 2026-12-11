@@ -4,10 +4,20 @@ import meiaPraiaWebm from '../../video/meia-praia.webm';
 import {
   ASCII_RAMP,
   AsciiGrid,
+  CropRect,
   computeCoverCrop,
   computeGridDimensions,
   renderPixelsToAsciiCanvas,
 } from './asciiConverter';
+
+interface CachedCrop {
+  videoWidth: number;
+  videoHeight: number;
+  width: number;
+  height: number;
+  focalY: number;
+  crop: CropRect;
+}
 
 export interface AsciiHeroProps {
   mp4Src?: string;
@@ -43,15 +53,20 @@ export function AsciiHero({
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const samplerCanvasRef = useRef<HTMLCanvasElement | null>(null);
+  const samplerCtxRef = useRef<CanvasRenderingContext2D | null>(null);
+  const displayCtxRef = useRef<CanvasRenderingContext2D | null>(null);
 
   const gridRef = useRef<AsciiGrid | null>(null);
+  const cropCacheRef = useRef<CachedCrop | null>(null);
   const sizeRef = useRef<{ width: number; height: number }>({
     width: 0,
     height: 0,
   });
   const rafIdRef = useRef<number | null>(null);
   const lastFrameTimeRef = useRef<number>(0);
+  const lastVideoTimeRef = useRef<number | null>(null);
 
+  const isReadyRef = useRef<boolean>(false);
   const isPlayingRef = useRef<boolean>(isPlaying);
   const isInViewRef = useRef<boolean>(true);
   const isDocVisibleRef = useRef<boolean>(true);
@@ -60,74 +75,122 @@ export function AsciiHero({
     isPlayingRef.current = isPlaying;
   }, [isPlaying]);
 
-  const drawFrame = useCallback(() => {
-    const video = videoRef.current;
-    const canvas = canvasRef.current;
-    const grid = gridRef.current;
-    const { width, height } = sizeRef.current;
+  const getDisplayCtx = useCallback(
+    (canvas: HTMLCanvasElement): CanvasRenderingContext2D | null => {
+      if (!displayCtxRef.current) {
+        displayCtxRef.current =
+          canvas.getContext('2d', { alpha: false }) ?? canvas.getContext('2d');
+      }
+      return displayCtxRef.current;
+    },
+    []
+  );
 
-    if (
-      !video ||
-      !canvas ||
-      !grid ||
-      width <= 0 ||
-      height <= 0 ||
-      video.readyState < 2 ||
-      video.videoWidth === 0 ||
-      video.videoHeight === 0
-    ) {
-      return false;
-    }
+  const drawFrame = useCallback(
+    (force = false) => {
+      const video = videoRef.current;
+      const canvas = canvasRef.current;
+      const grid = gridRef.current;
+      const { width, height } = sizeRef.current;
 
-    let sampler = samplerCanvasRef.current;
-    if (!sampler) {
-      sampler = document.createElement('canvas');
-      samplerCanvasRef.current = sampler;
-    }
+      if (
+        !video ||
+        !canvas ||
+        !grid ||
+        width <= 0 ||
+        height <= 0 ||
+        video.readyState < 2 ||
+        video.videoWidth === 0 ||
+        video.videoHeight === 0
+      ) {
+        return false;
+      }
 
-    if (sampler.width !== grid.cols || sampler.height !== grid.rows) {
-      sampler.width = grid.cols;
-      sampler.height = grid.rows;
-    }
+      if (!force && lastVideoTimeRef.current === video.currentTime) {
+        return false;
+      }
 
-    const samplerCtx = sampler.getContext('2d', { willReadFrequently: true });
-    const displayCtx = canvas.getContext('2d');
-    if (!samplerCtx || !displayCtx) {
-      return false;
-    }
+      let sampler = samplerCanvasRef.current;
+      if (!sampler) {
+        sampler = document.createElement('canvas');
+        samplerCanvasRef.current = sampler;
+      }
 
-    const crop = computeCoverCrop(
-      video.videoWidth,
-      video.videoHeight,
-      width,
-      height,
-      focalY
-    );
+      if (sampler.width !== grid.cols || sampler.height !== grid.rows) {
+        sampler.width = grid.cols;
+        sampler.height = grid.rows;
+      }
 
-    samplerCtx.drawImage(
-      video,
-      crop.sx,
-      crop.sy,
-      crop.sw,
-      crop.sh,
-      0,
-      0,
-      grid.cols,
-      grid.rows
-    );
+      let samplerCtx = samplerCtxRef.current;
+      if (!samplerCtx) {
+        samplerCtx =
+          sampler.getContext('2d', { willReadFrequently: true }) ??
+          sampler.getContext('2d');
+        samplerCtxRef.current = samplerCtx;
+      }
 
-    const imageData = samplerCtx.getImageData(0, 0, grid.cols, grid.rows);
-    renderPixelsToAsciiCanvas(
-      displayCtx,
-      imageData.data,
-      grid,
-      width,
-      height,
-      ramp
-    );
-    setIsReady(true);
-    return true;
-  }, [focalY, ramp]);
+      const displayCtx = getDisplayCtx(canvas);
+      if (!samplerCtx || !displayCtx) {
+        return false;
+      }
+
+      let cachedCrop = cropCacheRef.current;
+      if (
+        !cachedCrop ||
+        cachedCrop.videoWidth !== video.videoWidth ||
+        cachedCrop.videoHeight !== video.videoHeight ||
+        cachedCrop.width !== width ||
+        cachedCrop.height !== height ||
+        cachedCrop.focalY !== focalY
+      ) {
+        cachedCrop = {
+          videoWidth: video.videoWidth,
+          videoHeight: video.videoHeight,
+          width,
+          height,
+          focalY,
+          crop: computeCoverCrop(
+            video.videoWidth,
+            video.videoHeight,
+            width,
+            height,
+            focalY
+          ),
+        };
+        cropCacheRef.current = cachedCrop;
+      }
+      const { crop } = cachedCrop;
+
+      samplerCtx.drawImage(
+        video,
+        crop.sx,
+        crop.sy,
+        crop.sw,
+        crop.sh,
+        0,
+        0,
+        grid.cols,
+        grid.rows
+      );
+
+      const imageData = samplerCtx.getImageData(0, 0, grid.cols, grid.rows);
+      renderPixelsToAsciiCanvas(
+        displayCtx,
+        imageData.data,
+        grid,
+        width,
+        height,
+        ramp
+      );
+      lastVideoTimeRef.current = video.currentTime;
+      if (!isReadyRef.current) {
+        isReadyRef.current = true;
+        setIsReady(true);
+      }
+      return true;
+    },
+    [focalY, getDisplayCtx, ramp]
+  );
 
   const stopLoop = useCallback(() => {
     if (rafIdRef.current !== null) {
@@ -158,7 +221,7 @@ export function AsciiHero({
           isPlayingRef.current = false;
           setIsPlaying(false);
           stopLoop();
-          drawFrame();
+          drawFrame(true);
         });
       }
     }
@@ -177,7 +240,7 @@ export function AsciiHero({
 
         if (now - lastFrameTimeRef.current >= frameInterval) {
           lastFrameTimeRef.current = now;
-          drawFrame();
+          drawFrame(false);
         }
 
         rafIdRef.current = requestAnimationFrame(tick);
@@ -202,15 +265,15 @@ export function AsciiHero({
     canvas.width = Math.round(width * dpr);
     canvas.height = Math.round(height * dpr);
 
-    const ctx = canvas.getContext('2d');
+    const ctx = getDisplayCtx(canvas);
     if (ctx && typeof ctx.setTransform === 'function') {
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     }
 
     sizeRef.current = { width, height };
     gridRef.current = computeGridDimensions(width, height);
-    drawFrame();
-  }, [drawFrame]);
+    drawFrame(true);
+  }, [drawFrame, getDisplayCtx]);
 
   useEffect(() => {
     const video = videoRef.current;
@@ -221,13 +284,17 @@ export function AsciiHero({
     updateCanvasSize();
 
     const handleLoadedData = () => {
-      drawFrame();
+      drawFrame(true);
       syncPlayback();
+    };
+
+    const handleSeeked = () => {
+      drawFrame(true);
     };
 
     if (video) {
       video.addEventListener('loadeddata', handleLoadedData);
-      video.addEventListener('seeked', drawFrame);
+      video.addEventListener('seeked', handleSeeked);
       if (video.readyState >= 2) {
         handleLoadedData();
       }
@@ -284,7 +351,7 @@ export function AsciiHero({
       stopLoop();
       if (video) {
         video.removeEventListener('loadeddata', handleLoadedData);
-        video.removeEventListener('seeked', drawFrame);
+        video.removeEventListener('seeked', handleSeeked);
         video.pause();
       }
       if (resizeObserver) {
