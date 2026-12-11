@@ -1,5 +1,12 @@
 import { createRoot } from 'react-dom/client';
 import App from './app';
+import AsciiHero from './hero/asciiHero';
+
+const heroContainer = document.getElementById('ascii-hero');
+if (heroContainer) {
+  const heroRoot = createRoot(heroContainer);
+  heroRoot.render(<AsciiHero />);
+}
 
 const container = document.getElementById('jobs');
 if (container) {

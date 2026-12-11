@@ -33,6 +33,10 @@ module.exports = {
         type: 'asset/resource'
       },
       {
+        test: /\.(mp4|webm)$/,
+        type: 'asset/resource'
+      },
+      {
         test: /\.scss$/,
         exclude: /node_modules/,
         use: [MiniCssExtractPlugin.loader, 'css-loader', 'sass-loader']

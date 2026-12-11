@@ -35,6 +35,10 @@ module.exports = {
         type: 'asset/resource'
       },
       {
+        test: /\.(mp4|webm)$/,
+        type: 'asset/resource'
+      },
+      {
         test: /\.scss$/,
         exclude: /node_modules/,
         use: [MiniCssExtractPlugin.loader, 'css-loader', 'sass-loader']
@@ -62,6 +66,12 @@ module.exports = {
   devServer: {
     static: {
       directory: path.join(__dirname, dist)
+    },
+    client: {
+      overlay: {
+        errors: true,
+        warnings: false
+      }
     },
     hot: true,
     historyApiFallback: true,
