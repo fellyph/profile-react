@@ -47,14 +47,14 @@ describe('AsciiTalksGlobe Component', () => {
     expect(secondCityBtn).toBeDefined();
 
     act(() => {
-      secondCityBtn.props.onClick();
+      secondCityBtn.props.onClick({ detail: 1 });
     });
 
     const title = root.findByProps({ className: 'talks-globe__talk-title' });
     const toggle = root.findByProps({ className: 'talks-globe__toggle' });
     expect(title.children.join('')).toBe(targetTalk.title);
     expect(toggle.props['aria-label']).toBe('Spin globe');
-    expect(toggle.props['aria-pressed']).toBe(true);
+    expect(toggle.props['aria-pressed']).toBeUndefined();
   });
 
   it('toggles globe spin state with the Pause/Spin button', () => {
@@ -72,7 +72,7 @@ describe('AsciiTalksGlobe Component', () => {
     });
 
     expect(toggle.props['aria-label']).toBe('Spin globe');
-    expect(toggle.props['aria-pressed']).toBe(true);
+    expect(toggle.props['aria-pressed']).toBeUndefined();
   });
 
   function mountGlobe() {
@@ -166,15 +166,15 @@ describe('AsciiTalksGlobe Component', () => {
     };
     expect(advances()).toBe(true);
     changeMotion(true);
-    expect(toggle.props['aria-pressed']).toBe(true);
+    expect(toggle.props['aria-label']).toBe('Spin globe');
     expect(advances()).toBe(false);
     changeMotion(false);
-    expect(toggle.props['aria-pressed']).toBe(false);
+    expect(toggle.props['aria-label']).toBe('Pause globe rotation');
     expect(advances()).toBe(true);
     act(() => toggle.props.onClick());
     changeMotion(true);
     changeMotion(false);
-    expect(toggle.props['aria-pressed']).toBe(true);
+    expect(toggle.props['aria-label']).toBe('Spin globe');
     expect(advances()).toBe(false);
   });
 

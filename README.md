@@ -33,8 +33,8 @@ The browser tests serve `build/` on `127.0.0.1:4173`. They use local feed respon
 Jest checks calendar dates in Tokyo and the profile browser tests use Los Angeles.
 
 - Jest requires 90% coverage of statements, lines and functions, plus 80% of branches.
-- The production checks allow 80 KiB of gzipped JavaScript and CSS combined, 110 KiB for the poster and 250,000 bytes per clip. The starting sizes are about 65 KiB, 85 KiB and at most 233,000 bytes respectively.
-- Playwright exercises both video formats, motion preferences, keyboard navigation, the talks globe, feed failures, and offline and JavaScript-free fallbacks. Axe checks for accessibility issues on narrow and desktop screens.
+- The production checks allow 80 KiB of gzipped JavaScript and CSS combined, 110 KiB for the poster and 250,000 bytes per clip. The starting sizes are about 66 KiB, 85 KiB and at most 233,000 bytes respectively.
+- Playwright exercises both video formats, motion preferences, keyboard navigation, the talks globe, feed failures, and offline and JavaScript-free fallbacks. Axe checks narrow and desktop screens. Separate tests exercise enlarged text, deep links, browser history and delayed feeds.
 
 On failure, download the `browser-failures` artifact from GitHub Actions within seven days.
 Open a recorded trace with `npx playwright show-trace path/to/trace.zip`.
@@ -43,9 +43,10 @@ Open a recorded trace with `npx playwright show-trace path/to/trace.zip`.
 
 - Edit the biography, links and skills in `app/html/template.html`.
 - Edit the Terminal colors, typography and spacing in `app/assets/css/tokens.css`. The build bundles Space Grotesk through Fontsource.
-- Add an entry to `app/assets/js/globe/talksData.ts` for each talk. The first entry is selected on load.
-- Set feed URLs in `app/assets/js/feeds/feedClients.ts`. Each section gives its provider 10 seconds to respond and links to the source if the request fails.
+- Add an entry to `app/assets/js/globe/talksData.ts` for each talk. Set `lang` for titles in a different language from the page. The first entry is selected on load. The HTML build uses the same data to link to events before the interactive globe loads.
+- Set feed URLs in `app/assets/js/feeds/feedClients.ts`. The headings and source links are static. Each section reserves room for its cards while the provider responds, with a 10-second timeout. WordPress thumbnails use the widths available in featured media.
 - Set the hero clips, captions and camera framing in `app/assets/js/hero/heroScenes.ts`. Each cycle shuffles the three scenes and avoids repeating the last one. Only the current video loads.
+- The hero targets 20 fps. After 12 draws averaging more than 8 ms it caps playback rendering at 12 fps. Above 16 ms it also widens the ASCII cells. Both settings recover as drawing gets faster.
 - The hero camera follows a 12-second loop across scenes. Moving the mouse steers the view until the pointer leaves or rests for 1.5 seconds. Pause freezes both the clip and the camera. Reduced motion keeps the camera still even if the visitor presses Play.
 - Keep silent WebM and MP4 versions in `app/assets/video/`. The Meia Praia poster appears during initial loading, when all clips fail or when a visitor prefers reduced motion.
 

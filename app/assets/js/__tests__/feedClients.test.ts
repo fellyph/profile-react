@@ -61,7 +61,11 @@ describe('feedClients', () => {
                     alt_text: 'Diagram',
                     media_details: {
                       sizes: {
+                        medium: { width: 300, source_url: 'https://blog.fellyph.com.br/300.webp' },
+                        large: { width: 1024, source_url: 'https://bad.test/ img,other' },
+                        full: { width: 1200, source_url: 'javascript:alert(1)' },
                         medium_large: {
+                          width: 768,
                           source_url: 'https://blog.fellyph.com.br/768.webp',
                         },
                       },
@@ -95,6 +99,7 @@ describe('feedClients', () => {
           publishedAt: '2026-12-09T16:49:00',
           thumbnailUrl: 'https://blog.fellyph.com.br/768.webp',
           thumbnailAlt: 'Diagram',
+          thumbnailSrcSet: 'https://blog.fellyph.com.br/300.webp 300w, https://blog.fellyph.com.br/768.webp 768w',
           excerpt: 'Testing concurrent writes.',
         },
       ]);
@@ -112,7 +117,7 @@ describe('feedClients', () => {
       });
 
       await expect(fetchBlogPosts()).resolves.toMatchObject([
-        { id: 'blog-10', title: 'Post', publishedAt: '' },
+        { id: 'blog-10', title: 'Post', publishedAt: '', thumbnailAlt: '' },
       ]);
     });
 
@@ -180,7 +185,7 @@ describe('feedClients', () => {
           url: 'https://www.youtube.com/watch?v=UWG5O9Iz4IQ',
           publishedAt: '2026-12-08 18:00:35',
           thumbnailUrl: 'https://i2.ytimg.com/vi/UWG5O9Iz4IQ/hqdefault.jpg',
-          thumbnailAlt: 'PainelWP #12',
+          thumbnailAlt: '',
         },
       ]);
     });

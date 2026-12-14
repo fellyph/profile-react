@@ -22,7 +22,6 @@ describe('ContentSection Component', () => {
       component = renderer.create(
         <ContentSection
           title="Latest Blog Posts"
-          sectionId="blog-heading"
           moreHref="https://blog.fellyph.com.br/"
           moreLabel="Visit blog"
           load={() => new Promise(() => {})}
@@ -39,7 +38,6 @@ describe('ContentSection Component', () => {
   it('ignores a late response from a previous feed after switching sources', async () => {
     const props = {
       title: 'Posts',
-      sectionId: 'posts-heading',
       moreHref: 'https://blog.fellyph.com.br/',
       moreLabel: 'Visit blog',
       emptyMessage: 'No posts.',
@@ -68,7 +66,6 @@ describe('ContentSection Component', () => {
       component = renderer.create(
         <ContentSection
           title="Latest YouTube Videos"
-          sectionId="yt-heading"
           moreHref="https://www.youtube.com/@FellyphCintra"
           moreLabel="Visit channel"
           load={() => Promise.reject(new Error('Network failure'))}
@@ -79,8 +76,8 @@ describe('ContentSection Component', () => {
 
     logError.mockRestore();
     const links = component!.root.findAllByType('a');
-    expect(links).toHaveLength(2);
-    expect(links[1].props.href).toBe('https://www.youtube.com/@FellyphCintra');
+    expect(links).toHaveLength(1);
+    expect(links[0].props.href).toBe('https://www.youtube.com/@FellyphCintra');
   });
 
   it('renders cards with lazy images, stretched card links, excerpts, and dates', async () => {
@@ -89,7 +86,6 @@ describe('ContentSection Component', () => {
       component = renderer.create(
         <ContentSection
           title="Latest Blog Posts"
-          sectionId="blog-heading"
           moreHref="https://blog.fellyph.com.br/"
           moreLabel="Visit blog"
           load={async () => sampleItems}

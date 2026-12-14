@@ -62,7 +62,7 @@ describe('AsciiHero Component', () => {
     expect(sources[1].props.type).toBe('video/mp4');
     expect(canvas.props['aria-hidden']).toBe('true');
     expect(button.props['aria-label']).toBe('Pause ASCII animation');
-    expect(button.props['aria-pressed']).toBe(false);
+    expect(button.props['aria-pressed']).toBeUndefined();
     act(() => component!.unmount());
   });
 
@@ -107,14 +107,14 @@ describe('AsciiHero Component', () => {
     });
 
     expect(button.props['aria-label']).toBe('Play ASCII animation');
-    expect(button.props['aria-pressed']).toBe(true);
+    expect(button.props['aria-pressed']).toBeUndefined();
 
     act(() => {
       button.props.onClick();
     });
 
     expect(button.props['aria-label']).toBe('Pause ASCII animation');
-    expect(button.props['aria-pressed']).toBe(false);
+    expect(button.props['aria-pressed']).toBeUndefined();
   });
 
   it('defers video sources with reduced motion until Play is pressed', () => {
@@ -127,7 +127,7 @@ describe('AsciiHero Component', () => {
 
     const button = component!.root.findByType('button');
     expect(button.props['aria-label']).toBe('Play ASCII animation');
-    expect(button.props['aria-pressed']).toBe(true);
+    expect(button.props['aria-pressed']).toBeUndefined();
     expect(component!.root.findAllByType('source')).toHaveLength(0);
     act(() => button.props.onClick());
     expect(component!.root.findAllByType('source')).toHaveLength(2);

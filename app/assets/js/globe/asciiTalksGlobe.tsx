@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { flushSync } from 'react-dom';
 import {
   GlobeCamera,
   ProjectedPin,
@@ -54,6 +55,7 @@ export function AsciiTalksGlobe({ talks = RECENT_TALKS }: AsciiTalksGlobeProps) 
   const [rotation, setRotation] = useState<'auto' | 'paused' | 'playing'>('auto');
   const isAutoRotating = rotation === 'auto' ? !reduceMotion : rotation === 'playing';
 
+  const titleRef = useRef<HTMLHeadingElement>(null);
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const ctxRef = useRef<CanvasRenderingContext2D | null>(null);
   const sizeRef = useRef({ width: 0, height: 0, dpr: 0 });
@@ -381,105 +383,105 @@ export function AsciiTalksGlobe({ talks = RECENT_TALKS }: AsciiTalksGlobeProps) 
     talks.find((talk) => talk.id === selectedId) ?? talks[0] ?? null;
 
   return (
-    <section
-      className="content-section talks-globe"
-      aria-labelledby="talks-globe-heading"
-    >
-      <header className="content-section__header">
-        <h2 id="talks-globe-heading" className="content-section__title">
-          Recent talks
-        </h2>
-        <span className="talks-globe__hint">
-          Drag to spin or pick a city
-        </span>
-      </header>
-
-      <div className="talks-globe__layout">
-        <div className="talks-globe__stage">
-          <canvas
-            ref={canvasRef}
-            className={`talks-globe__canvas${
-              hoveredId ? ' talks-globe__canvas--pointer' : ''
-            }`}
-            aria-hidden="true"
-            onPointerDown={handlePointerDown}
-            onPointerMove={handlePointerMove}
-            onPointerUp={(event) => finishGesture(event, false)}
-            onPointerCancel={(event) => finishGesture(event, true)}
-            onLostPointerCapture={(event) => finishGesture(event, true)}
-            onPointerLeave={handlePointerLeave}
-          />
-          <button
-            type="button"
-            className="talks-globe__toggle"
-            onClick={() => {
-              targetCameraRef.current = null;
-              setRotation(isAutoRotating ? 'paused' : 'playing');
-            }}
-            aria-label={
-              isAutoRotating
-                ? 'Pause globe rotation'
-                : 'Spin globe'
-            }
-            aria-pressed={!isAutoRotating}
-          >
-            {isAutoRotating ? 'Pause' : 'Spin'}
-          </button>
-        </div>
-
-        <div className="talks-globe__panel">
-          {selectedTalk && (
-            <article className="talks-globe__spotlight" aria-live="polite">
-              <div className="talks-globe__meta">
-                <span className="talks-globe__event">{selectedTalk.event}</span>
-                <span className="talks-globe__year">{selectedTalk.year}</span>
-              </div>
-              <h3 className="talks-globe__talk-title">{selectedTalk.title}</h3>
-              <p className="talks-globe__location">
-                {selectedTalk.city}, {selectedTalk.country}{' '}
-                <span className="talks-globe__coords">
-                  ({formatCoords(selectedTalk.lat, selectedTalk.lng)})
-                </span>
-              </p>
-              {selectedTalk.url && (
-                <a
-                  className="talks-globe__link"
-                  href={selectedTalk.url}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                >
-                  Event details
-                </a>
-              )}
-            </article>
-          )}
-
-          <ul className="talks-globe__list" aria-label="Talk locations">
-            {talks.map((talk) => {
-              const isSelected = talk.id === selectedTalk?.id;
-              return (
-                <li key={talk.id}>
-                  <button
-                    type="button"
-                    className={`talks-globe__pin-btn${
-                      isSelected ? ' talks-globe__pin-btn--active' : ''
-                    }`}
-                    aria-pressed={isSelected}
-                    onClick={() => focusTalk(talk)}
-                  >
-                    <span className="talks-globe__pin-dot" aria-hidden="true" />
-                    <span className="talks-globe__pin-city">{talk.city}</span>
-                    <span className="talks-globe__pin-event">
-                      {talk.event} · {talk.year}
-                    </span>
-                  </button>
-                </li>
-              );
-            })}
-          </ul>
-        </div>
+    <div className="talks-globe__layout">
+      <div className="talks-globe__stage">
+        <canvas
+          ref={canvasRef}
+          className={`talks-globe__canvas${
+            hoveredId ? ' talks-globe__canvas--pointer' : ''
+          }`}
+          aria-hidden="true"
+          onPointerDown={handlePointerDown}
+          onPointerMove={handlePointerMove}
+          onPointerUp={(event) => finishGesture(event, false)}
+          onPointerCancel={(event) => finishGesture(event, true)}
+          onLostPointerCapture={(event) => finishGesture(event, true)}
+          onPointerLeave={handlePointerLeave}
+        />
+        <button
+          type="button"
+          className="talks-globe__toggle"
+          onClick={() => {
+            targetCameraRef.current = null;
+            setRotation(isAutoRotating ? 'paused' : 'playing');
+          }}
+          aria-label={
+            isAutoRotating
+              ? 'Pause globe rotation'
+              : 'Spin globe'
+          }
+        >
+          {isAutoRotating ? 'Pause' : 'Spin'}
+        </button>
       </div>
-    </section>
+
+      <div className="talks-globe__panel">
+        {selectedTalk && (
+          <article className="talks-globe__spotlight" aria-live="polite">
+            <div className="talks-globe__meta">
+              <span className="talks-globe__event">{selectedTalk.event}</span>
+              <span className="talks-globe__year">{selectedTalk.year}</span>
+            </div>
+            <h3
+              ref={titleRef}
+              tabIndex={-1}
+              className="talks-globe__talk-title"
+              lang={selectedTalk.lang}
+            >
+              {selectedTalk.title}
+            </h3>
+            <p className="talks-globe__location">
+              {selectedTalk.city}, {selectedTalk.country}{' '}
+              <span className="talks-globe__coords">
+                ({formatCoords(selectedTalk.lat, selectedTalk.lng)})
+              </span>
+            </p>
+            {selectedTalk.url && (
+              <a
+                className="talks-globe__link"
+                href={selectedTalk.url}
+                target="_blank"
+                rel="noopener noreferrer"
+              >
+                Event details
+              </a>
+            )}
+          </article>
+        )}
+
+        <ul className="talks-globe__list" aria-label="Talk locations">
+          {talks.map((talk) => {
+            const isSelected = talk.id === selectedTalk?.id;
+            return (
+              <li key={talk.id}>
+                <button
+                  type="button"
+                  className={`talks-globe__pin-btn${
+                    isSelected ? ' talks-globe__pin-btn--active' : ''
+                  }`}
+                  aria-pressed={isSelected}
+                  onClick={(event) => {
+                    if (event.detail === 0) {
+                      // Commit the new title and language before moving keyboard focus.
+                      flushSync(() => focusTalk(talk));
+                      titleRef.current?.focus();
+                    } else {
+                      focusTalk(talk);
+                    }
+                  }}
+                >
+                  <span className="talks-globe__pin-dot" aria-hidden="true" />
+                  <span className="talks-globe__pin-city">{talk.city}</span>
+                  <span className="talks-globe__pin-event">
+                    {talk.event} · {talk.year}
+                  </span>
+                </button>
+              </li>
+            );
+          })}
+        </ul>
+      </div>
+    </div>
   );
 }
 
