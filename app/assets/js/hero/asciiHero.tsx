@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { FrameBudget } from './frameBudget';
 import { advanceCamera, createCamera, projectScene, steerCamera } from './heroCamera';
 import { HERO_SCENES, HeroScene, POSTER_SCENE, shuffleScenes } from './heroScenes';
 import {
@@ -79,6 +80,7 @@ export function AsciiHero({
   const samplerCtxRef = useRef<CanvasRenderingContext2D | null>(null);
   const displayCtxRef = useRef<CanvasRenderingContext2D | null>(null);
 
+  const budget = useRef(new FrameBudget()).current;
   const gridRef = useRef<AsciiGrid | null>(null);
   const cropCacheRef = useRef<CachedCrop | null>(null);
   const sizeRef = useRef<{ width: number; height: number }>({
@@ -193,7 +195,7 @@ export function AsciiHero({
 
       const timestamp = mediaTime ?? video.currentTime;
       const previous = lastVideoTimeRef.current;
-      const fps = Math.max(1, targetFps);
+      const fps = Math.max(1, budget.frameRate(targetFps));
       if (
         !force &&
         previous !== null &&
@@ -202,6 +204,7 @@ export function AsciiHero({
         return;
       }
 
+      const start = performance.now();
       let sampler = samplerCanvasRef.current;
       if (!sampler) {
         sampler = document.createElement('canvas');
@@ -310,8 +313,16 @@ export function AsciiHero({
       );
       if (previous === null) setDisplayedScene(scene);
       lastVideoTimeRef.current = timestamp;
+
+      if (!force) {
+        const previousWidth = budget.targetCharWidth;
+        budget.record(performance.now() - start);
+        if (budget.targetCharWidth !== previousWidth) {
+          gridRef.current = computeGridDimensions(width, height, budget);
+        }
+      }
     },
-    [focalY, getDisplayCtx, motionQuery, ramp, targetFps, scene]
+    [budget, focalY, getDisplayCtx, motionQuery, ramp, targetFps, scene]
   );
 
   useEffect(() => {
@@ -348,7 +359,7 @@ export function AsciiHero({
       if (canvas.height !== pixelHeight) canvas.height = pixelHeight;
       getDisplayCtx(canvas)?.setTransform(dpr, 0, 0, dpr, 0, 0);
       sizeRef.current = { width, height };
-      gridRef.current = computeGridDimensions(width, height);
+      gridRef.current = computeGridDimensions(width, height, budget);
       drawFrame(true);
     };
 
@@ -367,7 +378,7 @@ export function AsciiHero({
       if (observer) observer.disconnect();
       else window.removeEventListener('resize', resize);
     };
-  }, [drawFrame, getDisplayCtx, visible, hasVideo]);
+  }, [budget, drawFrame, getDisplayCtx, visible, hasVideo]);
 
   useEffect(() => {
     const video = videoRef.current;
@@ -463,7 +474,6 @@ export function AsciiHero({
           className="ascii-hero__toggle"
           onClick={() => setPlayback(isPlaying ? 'paused' : 'playing')}
           aria-label={isPlaying ? 'Pause ASCII animation' : 'Play ASCII animation'}
-          aria-pressed={!isPlaying}
         >
           <svg
             className="ascii-hero__toggle-icon"

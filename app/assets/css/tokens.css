@@ -24,7 +24,7 @@
   --crt-scanline: repeating-linear-gradient(0deg, rgb(0 0 0 / 15%) 0 1px, transparent 1px 2px);
 
   --font-mono: ui-monospace, SFMono-Regular, 'SF Mono', Menlo, Consolas, 'Liberation Mono', monospace;
-  --font-primary: 'Space Grotesk Variable', var(--font-mono);
+  --font-primary: 'Space Grotesk Variable', system-ui, sans-serif;
   --text-xs: 0.75rem;
   --text-sm: 0.875rem;
   --text-base: 1rem;
@@ -41,6 +41,6 @@
   --radius-md: 8px;
   --radius-lg: 12px;
   --container-max: 72rem;
-  --gutter: clamp(1.25rem, 5vw, 4rem);
+  --gutter: clamp(min(1.25rem, 8vw), 5vw, 4rem);
   --section-gap: clamp(3rem, 5vw, 4rem);
 }

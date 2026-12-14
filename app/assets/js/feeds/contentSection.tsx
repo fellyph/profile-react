@@ -1,9 +1,17 @@
-import { formatPublishedDate } from './feedClients';
+import { FEED_LIMIT, formatPublishedDate } from './feedClients';
 import { type FeedLoader, useFeed } from './useFeed';
+
+// Lazy images can use their rendered width. Mirror the grid for older browsers.
+const CARD_SIZES = [
+  'auto',
+  '(max-width: 400px) calc(100vw - 2.5rem)',
+  '(max-width: 580px) 90vw',
+  '(max-width: 1050px) calc(45vw - 0.75rem)',
+  'min(30vw - 1rem, 23rem)',
+].join(', ');
 
 export interface ContentSectionProps {
   title: string;
-  sectionId: string;
   moreHref: string;
   moreLabel: string;
   load: FeedLoader;
@@ -12,7 +20,6 @@ export interface ContentSectionProps {
 
 const ContentSection = ({
   title,
-  sectionId,
   moreHref,
   moreLabel,
   load,
@@ -21,25 +28,20 @@ const ContentSection = ({
   const feed = useFeed(load);
 
   return (
-    <section className="content-section" aria-labelledby={sectionId}>
-      <header className="content-section__header">
-        <h2 id={sectionId} className="content-section__title">
-          {title}
-        </h2>
-        <a
-          className="content-section__more"
-          href={moreHref}
-          target="_blank"
-          rel="noopener noreferrer"
-        >
-          {moreLabel}
-        </a>
-      </header>
-
+    <>
       {feed.status === 'loading' && (
-        <p className="content-section__status" role="status">
-          Loading {title.toLowerCase()}...
-        </p>
+        <div className="feed-loading">
+          <p className="content-section__status" role="status">
+            Loading {title.toLowerCase()}...
+          </p>
+          <div className="card-grid" aria-hidden="true">
+            {Array.from({ length: FEED_LIMIT }, (_, index) => (
+              <div key={index} className="content-card">
+                <div className="content-card__media" />
+              </div>
+            ))}
+          </div>
+        </div>
       )}
 
       {feed.status === 'error' && (
@@ -64,6 +66,8 @@ const ContentSection = ({
                 {item.thumbnailUrl && (
                   <img
                     className="content-card__media"
+                    srcSet={item.thumbnailSrcSet}
+                    sizes={item.thumbnailSrcSet ? CARD_SIZES : undefined}
                     src={item.thumbnailUrl}
                     alt={item.thumbnailAlt}
                     loading="lazy"
@@ -93,7 +97,7 @@ const ContentSection = ({
           })}
         </div>
       )}
-    </section>
+    </>
   );
 };
 

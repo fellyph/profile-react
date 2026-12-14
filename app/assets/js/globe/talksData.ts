@@ -2,6 +2,7 @@ export interface TalkPin {
   id: string;
   event: string;
   title: string;
+  lang?: string;
   city: string;
   country: string;
   year: number;
@@ -70,6 +71,7 @@ export const RECENT_TALKS: TalkPin[] = [
     id: 'wordcamp-brasil-2026',
     event: 'WordCamp Brasil',
     title: 'Desenvolvimento agêntico com WordPress Playground',
+    lang: 'pt-BR',
     city: 'Belo Horizonte',
     country: 'Brazil',
     year: 2026,
@@ -81,6 +83,7 @@ export const RECENT_TALKS: TalkPin[] = [
     id: 'curitiba-wordpress-meetup-2026',
     event: 'WordPress meetup',
     title: 'Construindo sites com Agentes de Inteligência Artificial',
+    lang: 'pt-BR',
     city: 'Curitiba',
     country: 'Brazil',
     year: 2026,
@@ -125,6 +128,7 @@ export const RECENT_TALKS: TalkPin[] = [
     id: 'sevilla-wordpress-meetup-2026',
     event: 'WordPress meetup',
     title: 'WordPress Playground Blueprints: De Cero a Pro',
+    lang: 'es',
     city: 'Sevilla',
     country: 'Spain',
     year: 2026,

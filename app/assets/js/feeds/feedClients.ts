@@ -8,11 +8,13 @@ export interface FeedItem {
   publishedAt: string;
   thumbnailUrl?: string;
   thumbnailAlt: string;
+  thumbnailSrcSet?: string;
   excerpt?: string;
 }
 
+export const FEED_LIMIT = 6;
 export const BLOG_POSTS_URL =
-  'https://blog.fellyph.com.br/wp-json/wp/v2/posts?per_page=6&_embed=wp:featuredmedia&_fields=id,date,link,title,excerpt,_links,_embedded';
+  `https://blog.fellyph.com.br/wp-json/wp/v2/posts?per_page=${FEED_LIMIT}&_embed=wp:featuredmedia&_fields=id,date,link,title,excerpt,_links,_embedded`;
 
 export const YOUTUBE_CHANNEL_ID = 'UCPaufJocHYVHj44iwXG95PA';
 export const YOUTUBE_CHANNEL_URL = 'https://www.youtube.com/@FellyphCintra';
@@ -76,19 +78,30 @@ function featuredImage(post: Record<string, unknown>) {
   const media = record(Array.isArray(images) ? images[0] : undefined);
   const details = record(media.media_details);
   const sizes = record(details.sizes);
+  const candidates = new Map<number, string>();
+  // Use proportional WordPress sizes, skipping cropped thumbnails and invalid descriptors.
+  for (const size of [sizes.medium, sizes.medium_large, sizes.large, sizes.full]) {
+    const { width, source_url } = record(size);
+    if (typeof width !== 'number' || !Number.isSafeInteger(width) || width <= 0) continue;
+    if (!isSafeHttpUrl(source_url) || /[\s,]/.test(source_url)) continue;
+    candidates.set(width, source_url);
+  }
   return {
     thumbnailUrl: [
       record(sizes.medium_large).source_url,
       record(sizes.medium).source_url,
       media.source_url,
     ].find(isSafeHttpUrl),
+    thumbnailSrcSet: candidates.size > 1
+      ? Array.from(candidates, ([width, url]) => `${url} ${width}w`).join(', ')
+      : undefined,
     thumbnailAlt: htmlToPlainText(media.alt_text),
   };
 }
 
 export async function fetchBlogPosts(
   signal?: AbortSignal,
-  limit = 6
+  limit = FEED_LIMIT
 ): Promise<FeedItem[]> {
   const response = await fetch(BLOG_POSTS_URL, { signal });
   if (!response.ok) {
@@ -115,8 +128,8 @@ export async function fetchBlogPosts(
       title,
       url: post.link,
       publishedAt: typeof post.date === 'string' ? post.date : '',
-      thumbnailUrl: image.thumbnailUrl,
-      thumbnailAlt: image.thumbnailAlt || title,
+      ...image,
+      thumbnailAlt: image.thumbnailAlt === title ? '' : image.thumbnailAlt,
       excerpt: htmlToPlainText(record(post.excerpt).rendered) || undefined,
     });
   }
@@ -125,7 +138,7 @@ export async function fetchBlogPosts(
 
 export async function fetchYouTubeVideos(
   signal?: AbortSignal,
-  limit = 6
+  limit = FEED_LIMIT
 ): Promise<FeedItem[]> {
   const response = await fetch(YOUTUBE_FEED_URL, { signal });
   if (!response.ok) {
@@ -152,7 +165,7 @@ export async function fetchYouTubeVideos(
       url: entry.link,
       publishedAt: typeof entry.pubDate === 'string' ? entry.pubDate : '',
       thumbnailUrl: isSafeHttpUrl(entry.thumbnail) ? entry.thumbnail : undefined,
-      thumbnailAlt: title,
+      thumbnailAlt: '',
     });
   }
   return items;

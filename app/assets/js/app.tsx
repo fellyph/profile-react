@@ -7,26 +7,25 @@ import {
 } from './feeds/feedClients';
 import AsciiTalksGlobe from './globe/asciiTalksGlobe';
 
-const App = () => (
-  <div className="content-feeds">
-    <AsciiTalksGlobe />
+// Leave each heading and source link in the document as its content loads.
+export const sections = {
+  'talks-globe': <AsciiTalksGlobe />,
+  'blog-posts': (
     <ContentSection
       title="Latest blog posts"
-      sectionId="blog-posts-heading"
       moreHref={BLOG_HOME_URL}
       moreLabel="Visit blog"
       load={fetchBlogPosts}
       emptyMessage="No blog posts available."
     />
+  ),
+  'youtube-videos': (
     <ContentSection
       title="Latest videos"
-      sectionId="youtube-videos-heading"
       moreHref={YOUTUBE_CHANNEL_URL}
       moreLabel="Visit YouTube"
       load={fetchYouTubeVideos}
       emptyMessage="No YouTube videos available."
     />
-  </div>
-);
-
-export default App;
+  ),
+};

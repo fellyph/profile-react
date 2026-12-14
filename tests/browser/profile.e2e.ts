@@ -1,4 +1,5 @@
 import AxeBuilder from '@axe-core/playwright';
+import { RECENT_TALKS } from '../../app/assets/js/globe/talksData';
 import { test, expect } from './fixtures';
 
 test.use({ reducedMotion: 'reduce', timezoneId: 'America/Los_Angeles' });
@@ -45,6 +46,8 @@ test('keyboard visitors can skip the header and reach each section', async ({ pa
   ] as const) {
     await menu.getByRole('link', { name: label }).press('Enter');
     await expect(page.getByRole('heading', { name: heading })).toBeInViewport();
+    await expect(menu.getByRole('link', { name: label })).toHaveAttribute('aria-current', 'location');
+    await expect(menu.locator('[aria-current]')).toHaveCount(1);
   }
 });
 
@@ -81,6 +84,54 @@ test.describe('without JavaScript', () => {
     await expect(page.getByRole('heading', { level: 1 })).toHaveText('Fellyph Cintra');
     await expect(page.locator('noscript .place')).toBeVisible();
     await expect(page.locator('noscript .place')).toHaveText('Meia Praia, Portugal');
-    await expect(page.locator('#jobs a')).toHaveText(['blog', 'YouTube']);
+    await expect(page.locator('.content-section__more')).toHaveText(['Visit blog', 'Visit YouTube']);
+    await expect(page.getByRole('link', { name: 'WebMCP and the Agentic Web' }))
+      .toHaveAttribute('href', 'https://www.meetup.com/rotterdam-wordpress-meetup/events/313203674/');
+    await expect(page.locator('.talks-globe__hint')).toBeHidden();
+    await page.getByRole('link', { name: 'View talks' }).click();
+    await expect(page.locator('#talks-globe-heading')).toBeInViewport();
   });
+});
+
+test('all section links still work when the script fails to download', async ({ page }) => {
+  await page.route('**/main-*.js', route => route.abort());
+  await page.goto('/');
+  for (const link of await page.locator('.sections a, a.button.primary').all()) {
+    await link.press('Enter');
+    await expect(page.locator((await link.getAttribute('href'))!)).toBeInViewport();
+  }
+  await expect(page.locator('.talks-globe__fallback a'))
+    .toHaveCount(RECENT_TALKS.filter(talk => talk.url).length);
+  await expect(page.locator('.content-section__more')).toHaveCount(2);
+});
+
+test('enlarged text keeps the menu and talk controls within the viewport', async ({ page }) => {
+  await page.goto('/');
+  await page.addStyleTag({ content: 'html { font-size: 200% }' });
+  await page.evaluate(() => document.fonts.ready);
+  for (const width of [320, 390, 401, 801, 1280]) {
+    await page.setViewportSize({ width, height: 844 });
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(width);
+    const clipped = await page.locator('.sections a, .talks-globe__pin-btn')
+      .evaluateAll(controls => controls.filter(el => el.scrollWidth > el.clientWidth + 1)
+        .map(el => el.textContent));
+    expect(clipped).toEqual([]);
+  }
+});
+
+test('keyboard selection brings the localized title and event link into reach', async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 568 });
+  await page.goto('/');
+  for (const [city, lang] of [['Curitiba', 'pt-BR'], ['Belo Horizonte', 'pt-BR'], ['Sevilla', 'es']]) {
+    await page.getByRole('button', { name: new RegExp(city) }).press('Enter');
+    const title = page.locator('.talks-globe__talk-title');
+    await expect(title).toHaveAttribute('lang', lang);
+    await expect(title).toBeFocused();
+    await expect(title).toBeInViewport();
+    await page.keyboard.press('Tab');
+    await expect(page.getByRole('link', { name: 'Event details' })).toBeFocused();
+  }
+  for (const name of ['Spin globe', 'Play ASCII animation']) {
+    await expect(page.getByRole('button', { name })).not.toHaveAttribute('aria-pressed');
+  }
 });

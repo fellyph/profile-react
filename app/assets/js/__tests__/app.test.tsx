@@ -1,8 +1,12 @@
 import renderer, { act } from 'react-test-renderer';
-import App from '../app';
+import { sections } from '../app';
 import { BLOG_POSTS_URL, YOUTUBE_FEED_URL } from '../feeds/feedClients';
 
-describe('App Component', () => {
+const App = () => (
+  <>{sections['talks-globe']}{sections['blog-posts']}{sections['youtube-videos']}</>
+);
+
+describe('Profile sections', () => {
   const originalFetch = global.fetch;
 
   const mockBlogPayload = [
@@ -151,7 +155,7 @@ describe('App Component', () => {
     });
     expect(component!.root.findAllByProps({ className: 'card-link' })).toHaveLength(2);
     expect(component!.root.findAllByType('time')).toHaveLength(1);
-    expect(component!.root.findByProps({ id: 'talks-globe-heading' })).toBeDefined();
+    expect(component!.root.findByProps({ className: 'talks-globe__canvas' })).toBeDefined();
   });
 
   it('renders blog posts even if the YouTube feed fails', async () => {

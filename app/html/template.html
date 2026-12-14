@@ -19,7 +19,7 @@
           <span>fellyph<span class="accent">_</span></span>
         </a>
         <nav class="sections" aria-label="Sections">
-          <a href="#about" aria-current="location">About</a>
+          <a href="#about">About</a>
           <a href="#talks-globe-heading">Talks</a>
           <a href="#blog-posts-heading">Blog</a>
           <a href="#youtube-videos-heading">Videos</a>
@@ -88,10 +88,39 @@
           </ul>
         </div>
       </section>
-      <div class="wrap" id="jobs">
-        <noscript>
-          <p>Find my tutorials on the <a href="https://blog.fellyph.com.br/">blog</a> and <a href="https://www.youtube.com/@FellyphCintra">YouTube</a>.</p>
-        </noscript>
+      <div class="wrap content-feeds" id="jobs">
+        <section class="content-section talks-globe" aria-labelledby="talks-globe-heading">
+          <header class="content-section__header">
+            <h2 id="talks-globe-heading">Recent talks</h2>
+            <span class="talks-globe__hint">Drag to spin or pick a city</span>
+          </header>
+          <div id="talks-globe">
+            <ul class="talks-globe__fallback">
+              <% for (const talk of require('../assets/js/globe/talksData').RECENT_TALKS) { %>
+                <li>
+                  <%- talk.city %> · <%- talk.event %> · <%- talk.year %>
+                  <% if (talk.url) { %><a href="<%- talk.url %>"><% } %>
+                  <span lang="<%- talk.lang || 'en' %>"><%- talk.title %></span>
+                  <% if (talk.url) { %></a><% } %>
+                </li>
+              <% } %>
+            </ul>
+          </div>
+        </section>
+        <section class="content-section" aria-labelledby="blog-posts-heading">
+          <header class="content-section__header">
+            <h2 id="blog-posts-heading">Latest blog posts</h2>
+            <a class="content-section__more" href="<%- require('../assets/js/feeds/feedClients').BLOG_HOME_URL %>" target="_blank" rel="noopener noreferrer">Visit blog</a>
+          </header>
+          <div id="blog-posts"></div>
+        </section>
+        <section class="content-section" aria-labelledby="youtube-videos-heading">
+          <header class="content-section__header">
+            <h2 id="youtube-videos-heading">Latest videos</h2>
+            <a class="content-section__more" href="<%- require('../assets/js/feeds/feedClients').YOUTUBE_CHANNEL_URL %>" target="_blank" rel="noopener noreferrer">Visit YouTube</a>
+          </header>
+          <div id="youtube-videos"></div>
+        </section>
       </div>
     </main>
     <footer class="wrap footer">
