@@ -44,9 +44,7 @@ module.exports = (_env, { mode }) => {
         template: path.join(__dirname, 'app', 'html', 'template.html')
       }),
       ...(production ? [new GenerateSW({
-        // Keep the precached HTML separate from requests that negotiate Markdown.
-        modifyURLPrefix: { 'index.html': 'index.html?offline' },
-        navigateFallback: 'index.html?offline',
+        navigateFallback: 'index.html',
         navigateFallbackAllowlist: [/^\/(?:index\.html)?(?:\?|$)/],
         clientsClaim: true,
         skipWaiting: true,

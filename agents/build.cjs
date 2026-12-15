@@ -61,7 +61,18 @@ emit('.well-known/agent-card.json', {
   skills: [{ id: name, name: 'Find talks', description, tags: ['talks', 'workshops'], examples: ['WebMCP', 'Portugal 2026'] }],
 });
 
-// Spacefast serves static files first. Force just the two homepage URLs through the Worker.
-emit('_redirects', '/ /profile 200!\n/index.html /profile 200!\n');
+// Spacefast's shared cache ignores Vary. Keep one format per static URL.
+const profileHeaders = {
+  Link: [
+    '<' + canonical + '>; rel="canonical"',
+    '</index.md>; rel="alternate"; type="text/markdown"',
+    '</.well-known/agent-skills/index.json>; rel="describedby"; type="application/json"',
+    '</.well-known/mcp/server-card.json>; rel="service-desc"; type="application/json"',
+    '</.well-known/agent-card.json>; rel="service-desc"; type="application/json"',
+  ].join(', '),
+  'Content-Signal': contentSignal,
+};
+const headers = Object.entries(profileHeaders).map(([key, value]) => '  ' + key + ': ' + value);
+emit('_headers', ['/', '/index.html', '/index.md'].flatMap(path => [path, ...headers]).join('\n') + '\n');
 cpSync('agents/functions', 'build/functions', { recursive: true });
-emit('functions/_data.json', { blogPostsUrl: WORDPRESS_POSTS_URL, html, markdown, canonical, origin, contentSignal, serverInfo, capabilities, tools, talks });
+emit('functions/_data.json', { blogPostsUrl: WORDPRESS_POSTS_URL, html, markdown, profileHeaders, origin, serverInfo, capabilities, tools, talks });

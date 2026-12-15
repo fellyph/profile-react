@@ -25,13 +25,28 @@ test('publishes the canonical page, crawler policies and an intact skill', async
   expect(bytes.toString()).toContain('name: ' + skill.name);
 });
 
-test('negotiates the homepage without losing discovery links', async ({ request }) => {
+test('static profile URLs keep the same format regardless of Accept', async ({ request }) => {
+  for (const path of ['/', '/index.html', '/index.md']) {
+    const markdown = path === '/index.md';
+    const response = await request.get(path, { headers: { accept: markdown ? 'text/html' : 'text/markdown' } });
+    expect(response.status()).toBe(200);
+    expect(response.headers()['content-type']).toContain(markdown ? 'text/markdown' : 'text/html');
+    expect(response.headers()['cache-control']).not.toContain('no-store');
+    expect(response.headers().link).toContain('</index.md>; rel="alternate"; type="text/markdown"');
+    expect(response.headers().link).toContain('</.well-known/agent-skills/index.json>');
+    expect(response.headers()['content-signal']).toContain('ai-train=no');
+    expect(await response.text()).toContain(markdown ? '# Fellyph Cintra' : '<html');
+  }
+});
+
+test('the uncached profile endpoint negotiates HTML and Markdown', async ({ request }) => {
   for (const [accept, type] of [
     ['*/*', 'text/html'], ['text/markdown;q=0, */*', 'text/html'],
     ['text/markdown, text/html;q=0.5', 'text/markdown'], ['text/markdown', 'text/markdown'],
   ]) {
-    const response = await request.get('/', { headers: { accept } });
+    const response = await request.get('/profile', { headers: { accept } });
     expect(response.status()).toBe(200);
+    expect(response.headers()['cache-control']).toBe('no-store');
     expect(response.headers()['content-type']).toContain(type);
     expect(response.headers()['content-signal']).toContain('ai-train=no');
     expect(response.headers().vary).toContain('Accept');
@@ -39,7 +54,7 @@ test('negotiates the homepage without losing discovery links', async ({ request 
     expect(response.headers().link).toContain('</.well-known/agent-skills/index.json>; rel="describedby"');
     expect(await response.text()).toContain(type === 'text/html' ? '<html' : '# Fellyph Cintra');
   }
-  const head = await request.head('/index.html', { headers: { accept: 'text/markdown' } });
+  const head = await request.head('/profile', { headers: { accept: 'text/markdown' } });
   expect(head.headers()['content-type']).toContain('text/markdown');
   expect(await head.body()).toHaveLength(0);
 });

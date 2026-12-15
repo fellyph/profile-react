@@ -65,7 +65,11 @@ The production service worker caches the page, scripts, styles, fonts, icons and
 
 ## Agent discovery
 
-Run `npm run build` and `node tests/serve.mjs` to exercise the production files and Worker handlers at [localhost:4173](http://127.0.0.1:4173). The homepage serves HTML by default. Request Markdown with `curl -i -H 'Accept: text/markdown' http://127.0.0.1:4173/`. The Markdown includes the static profile, talks and links to the live feeds. There is no tokenizer in the build.
+Run `npm run build` and `node tests/serve.mjs` to exercise the production files and Worker handlers at [localhost:4173](http://127.0.0.1:4173).
+
+The homepage at `/` and `/index.html` always serves static HTML. Follow its alternate link to [the Markdown profile](http://127.0.0.1:4173/index.md) for the biography, talks and feed links. Clients that previously sent `Accept: text/markdown` to the homepage can use `curl -i -H 'Accept: text/markdown' http://127.0.0.1:4173/profile` instead.
+
+[Spacefast's shared cache](https://spacefast.com/docs/caching/) ignores `Vary`. Each static URL serves one format so it can use the platform defaults. Only the `/profile` Worker negotiates the format and returns `Vary: Accept` and `Cache-Control: no-store`.
 
 - The sitemap lists only the homepage. Its URL comes from the HTML canonical link when present and defaults to `https://fellyph.com.br/`. The build regenerates it, the Markdown, discovery cards and skill digest on each run. Keep section anchors and external links out of the sitemap.
 - Review [the crawler policy](agents/robots.txt) before publishing. It allows search, blocks named training crawlers and declines AI training and AI input. The public read-only tools remain accessible. Robots directives express preferences and cannot enforce access control.
@@ -74,9 +78,9 @@ Run `npm run build` and `node tests/serve.mjs` to exercise the production files 
 
 ### Release checks
 
-Package `build/` with the [Spacefast file router](https://spacefast.com/docs/functions/) from this checkout after installing dependencies. Check `sf publish build --target preview --dry-run --json` for the Worker bundle and the `.well-known` files. Run `(cd build && sf routing inspect)` to check the two forced homepage rewrites. A static file server alone cannot run the negotiation or POST handlers.
+Package `build/` with the [Spacefast file router](https://spacefast.com/docs/functions/) from this checkout after installing dependencies. Check `sf publish build --target preview --dry-run --json` for the Worker bundle and the `.well-known` files. Run `sf routing inspect --routing build --url / --url /index.html --url /index.md` and verify that each path sets `Link` and `Content-Signal` without rewriting to a Worker.
 
-After deployment, check the homepage both with and without the Markdown header, including the `Link` and `Vary` headers. Verify that both cards resolve to working services on the canonical host before publishing DNS.
+After deployment, repeat `curl -sS -D - -o /dev/null https://fellyph.com.br/` anonymously. Check for `s-maxage=600` and inspect `Server-Timing` for a cache hit on repeat visits. Private previews bypass the shared cache. Check the content types on `/`, `/index.md` and `/profile` and verify that both discovery cards resolve to working services on the canonical host before publishing DNS.
 
 [The DNS-AID zone fragment](agents/dns-aid.zone) is a separate operator change. Add the records to the existing authoritative zone. The [draft discovery parameters](https://datatracker.ietf.org/doc/html/draft-blwm-dawn-common-discovery-parameters) use experimental numeric keys here, so confirm client support before rollout. Use the DNS provider's DNSSEC signing workflow, verify the matching DS at the parent through the registrar and check both answers through a validating resolver. Expect the SVCB answers and the `ad` flag.
 

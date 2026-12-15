@@ -6,7 +6,7 @@ test('an offline reload keeps talks and the poster available without caching vid
   await page.goto('/');
   await page.waitForFunction(() => !!navigator.serviceWorker.controller);
   const type = await page.evaluate(async () => {
-    const response = await fetch('/', { headers: { Accept: 'text/markdown' } });
+    const response = await fetch('/index.md');
     return response.headers.get('Content-Type');
   });
   expect(type).toContain('text/markdown');

@@ -5,6 +5,17 @@ const { gzipSync } = require('node:zlib');
 
 const files = readdirSync('build', { recursive: true });
 
+test('the static profile uses Spacefast caching without forced Worker rewrites', () => {
+  assert.ok(files.includes('index.html') && files.includes('index.md'));
+  if (files.includes('_redirects')) {
+    assert.doesNotMatch(readFileSync('build/_redirects', 'utf8'), /^\/(?:index\.(?:html|md))?\s/m);
+  }
+  const rules = readFileSync('build/_headers', 'utf8').trim().split(/\n(?=\/)/);
+  for (const rule of rules.filter(block => /^\/(?:index\.(?:html|md))?\n/.test(block))) {
+    assert.doesNotMatch(rule, /^\s*Cache-Control:/im);
+  }
+});
+
 test('the installed app has correctly sized PNG icons, including 192px and 512px', () => {
   const { icons } = JSON.parse(readFileSync('build/manifest.json', 'utf8'));
   for (const size of ['192x192', '512x512']) {
