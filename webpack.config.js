@@ -6,6 +6,8 @@ const MiniCssExtractPlugin = require('mini-css-extract-plugin')
 const CopyPlugin = require('copy-webpack-plugin')
 const { GenerateSW } = require('workbox-webpack-plugin')
 
+const socialPreview = 'social-preview.jpg'
+
 module.exports = (_env, { mode }) => {
   const production = mode === 'production'
   return {
@@ -32,17 +34,19 @@ module.exports = (_env, { mode }) => {
         patterns: [
           'manifest.json',
           'icon-*.png',
+          { from: `app/assets/images/${socialPreview}`, to: socialPreview },
           { from: 'node_modules/@fontsource-variable/space-grotesk/LICENSE', to: 'space-grotesk-license.txt' }
         ]
       }),
       new HTMLPlugin({
         title: 'Fellyph Cintra | Developer Relations Advocate',
+        socialPreview,
         template: path.join(__dirname, 'app', 'html', 'template.html')
       }),
       ...(production ? [new GenerateSW({
         clientsClaim: true,
         skipWaiting: true,
-        exclude: [/\.(?:mp4|webm|map|txt)$/]
+        exclude: [/\.(?:mp4|webm|map|txt)$/, socialPreview]
       })] : [])
     ],
     devServer: {
