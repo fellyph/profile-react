@@ -67,7 +67,7 @@ test('picking a talk by keyboard changes the spotlight and stops rotation', asyn
 });
 
 test('a failed blog request leaves the video feed usable', async ({ page }) => {
-  await page.route('https://blog.fellyph.com.br/**', route => route.fulfill({ status: 503 }));
+  await page.route('/blog-posts', route => route.fulfill({ status: 503 }));
   await page.goto('/');
   const fallback = page.getByText(/Could not load latest updates/);
   await expect(fallback.getByRole('link', { name: 'Visit blog' }))

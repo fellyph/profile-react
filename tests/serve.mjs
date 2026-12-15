@@ -2,18 +2,19 @@
 import { createServer } from 'node:http';
 import httpServer from 'http-server';
 import { readFileSync } from 'node:fs';
+import * as blog from '../build/functions/blog-posts.mjs';
 import * as profile from '../build/functions/profile.mjs';
 import * as mcp from '../build/functions/mcp.mjs';
 import * as a2a from '../build/functions/a2a.mjs';
 
-const routes = new Map([['/profile', profile], ['/mcp', mcp], ['/a2a', a2a]]);
+const routes = new Map([['/blog-posts', blog], ['/profile', profile], ['/mcp', mcp], ['/a2a', a2a]]);
 for (const rule of readFileSync('build/_redirects', 'utf8').trim().split('\n')) {
   const [from, to, status] = rule.split(' ');
   if (status === '200!') routes.set(from, routes.get(to));
 }
 
 const assets = httpServer.createServer({ root: 'build', cache: -1 }).server;
-createServer(async (req, res) => {
+export const server = createServer(async (req, res) => {
   const url = new URL(req.url, 'http://127.0.0.1:4173');
   const route = routes.get(url.pathname);
   if (!route) return assets.emit('request', req, res);

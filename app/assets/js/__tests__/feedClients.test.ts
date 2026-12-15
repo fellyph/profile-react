@@ -105,6 +105,29 @@ describe('feedClients', () => {
       ]);
     });
 
+    it('prefers WebP per width and falls back when a variant is unsafe or missing', async () => {
+      const sizes = {
+        medium: {
+          width: 300, source_url: 'https://example.com/small.png',
+          sources: { 'image/webp': { source_url: 'javascript:invalid' } },
+        },
+        medium_large: {
+          width: 768, source_url: 'https://example.com/large.png',
+          sources: { 'image/webp': { source_url: 'https://example.com/large.webp' } },
+        },
+      };
+      global.fetch = jest.fn().mockResolvedValue({
+        ok: true,
+        json: async () => [{
+          id: 1, title: { rendered: 'Post' }, link: 'https://example.com/',
+          _embedded: { 'wp:featuredmedia': [{ media_details: { sizes } }] },
+        }],
+      });
+      const [post] = await fetchBlogPosts();
+      expect(post.thumbnailUrl).toBe('https://example.com/large.webp');
+      expect(post.thumbnailSrcSet).toBe('https://example.com/small.png 300w, https://example.com/large.webp 768w');
+    });
+
     it('skips invalid blog entries without losing the next usable post', async () => {
       global.fetch = jest.fn().mockResolvedValue({
         ok: true,

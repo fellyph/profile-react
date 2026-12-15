@@ -3,6 +3,7 @@ const { cpSync, mkdirSync, readFileSync, writeFileSync } = require('node:fs');
 const { dirname } = require('node:path');
 const { JSDOM } = require('jsdom');
 const { RECENT_TALKS: talks } = require('../app/assets/js/globe/talksData.ts');
+const { WORDPRESS_POSTS_URL } = require('../app/assets/js/feeds/feedClients.ts');
 const { version } = require('../package.json');
 const { tools } = require('./schema.json');
 
@@ -63,4 +64,4 @@ emit('.well-known/agent-card.json', {
 // Spacefast serves static files first. Force just the two homepage URLs through the Worker.
 emit('_redirects', '/ /profile 200!\n/index.html /profile 200!\n');
 cpSync('agents/functions', 'build/functions', { recursive: true });
-emit('functions/_data.json', { html, markdown, canonical, origin, contentSignal, serverInfo, capabilities, tools, talks });
+emit('functions/_data.json', { blogPostsUrl: WORDPRESS_POSTS_URL, html, markdown, canonical, origin, contentSignal, serverInfo, capabilities, tools, talks });

@@ -35,3 +35,18 @@ test('the static poster stays under 110 KiB and each clip under 250,000 bytes', 
     assert.ok(bytes > 0 && bytes <= limit, path + ' is ' + bytes + ' bytes, limit ' + limit);
   }
 });
+
+test('the blog Worker fetches only the configured posts and handles upstream failures', async t => {
+  const { GET } = await import('../build/functions/blog-posts.mjs');
+  const { WORDPRESS_POSTS_URL } = require('../app/assets/js/feeds/feedClients.ts');
+  const fetch = t.mock.method(globalThis, 'fetch', async () => Response.json([{ id: 1 }]));
+  const response = await GET(new Request('https://example.org/blog-posts?url=ignored'));
+  assert.equal(fetch.mock.calls[0].arguments[0], WORDPRESS_POSTS_URL);
+  assert.deepEqual(await response.json(), [{ id: 1 }]);
+  assert.match(response.headers.get('cache-control'), /s-maxage=300/);
+
+  fetch.mock.mockImplementation(async () => new Response('<html>Unavailable</html>'));
+  assert.equal((await GET()).status, 502);
+  fetch.mock.mockImplementation(async () => { throw new Error('Timeout'); });
+  assert.equal((await GET()).status, 502);
+});

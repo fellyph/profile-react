@@ -1,0 +1,25 @@
+{
+  "blog": [
+    {
+      "id": 21,
+      "title": {
+        "rendered": "WordPress &amp; WebAssembly"
+      },
+      "link": "https://blog.fellyph.com.br/wasm/",
+      "date": "2026-01-01T00:01:00",
+      "excerpt": {
+        "rendered": "<p>Running WordPress in the browser.</p>"
+      }
+    }
+  ],
+  "videos": {
+    "status": "ok",
+    "items": [
+      {
+        "title": "Playground tutorial",
+        "link": "https://www.youtube.com/watch?v=example",
+        "pubDate": "2026-01-02 18:00:00"
+      }
+    ]
+  }
+}
