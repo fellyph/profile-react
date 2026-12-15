@@ -18,7 +18,7 @@ export default defineConfig({
     screenshot: 'only-on-failure',
   },
   webServer: {
-    command: 'http-server build -a 127.0.0.1 -p 4173 -c-1 -s',
+    command: 'node tests/serve.mjs',
     url: baseURL,
   },
 });

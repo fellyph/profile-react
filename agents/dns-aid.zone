@@ -1,0 +1,4 @@
+; Import these records into the existing fellyph.com.br zone after deployment.
+; Experimental private-use keys 65400 (proto) and 65401 (path).
+_a2a._agents.fellyph.com.br. 3600 IN SVCB 1 fellyph.com.br. mandatory=alpn,port alpn="h2" port=443 key65400="a2a" key65401="/a2a"
+_mcp._agents.fellyph.com.br. 3600 IN SVCB 1 fellyph.com.br. mandatory=alpn,port alpn="h2" port=443 key65400="mcp" key65401="/mcp"

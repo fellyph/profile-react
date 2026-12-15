@@ -5,6 +5,11 @@ test.use({ serviceWorkers: 'allow' });
 test('an offline reload keeps talks and the poster available without caching video', async ({ page, context }) => {
   await page.goto('/');
   await page.waitForFunction(() => !!navigator.serviceWorker.controller);
+  const type = await page.evaluate(async () => {
+    const response = await fetch('/', { headers: { Accept: 'text/markdown' } });
+    return response.headers.get('Content-Type');
+  });
+  expect(type).toContain('text/markdown');
   const cached = await page.evaluate(async () => {
     const cachesByName = await Promise.all((await caches.keys()).map(key => caches.open(key)));
     const requests = await Promise.all(cachesByName.map(cache => cache.keys()));

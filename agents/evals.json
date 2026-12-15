@@ -1,0 +1,17 @@
+[
+  {
+    "name": "Find a topic",
+    "messages": [{ "role": "user", "type": "message", "content": "Which talks did Fellyph give about WebMCP?" }],
+    "expectedCall": [{ "functionName": "search_talks", "arguments": { "query": "WebMCP" } }]
+  },
+  {
+    "name": "Find the event page",
+    "messages": [{ "role": "user", "type": "message", "content": "Give me the link for Fellyph’s talk in Krakow." }],
+    "expectedCall": [{ "functionName": "search_talks", "arguments": { "query": "Krakow" } }]
+  },
+  {
+    "name": "Browse appearances",
+    "messages": [{ "role": "user", "type": "message", "content": "Show me page two of Fellyph’s recent talks." }],
+    "expectedCall": [{ "functionName": "search_talks", "arguments": { "page": 2 } }]
+  }
+]

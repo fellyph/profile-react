@@ -55,3 +55,25 @@ Open a recorded trace with `npx playwright show-trace path/to/trace.zip`.
 Run `npm run build` and serve the contents of `build/` over HTTPS or localhost. For example, run `python3 -m http.server 8080 --bind 127.0.0.1 --directory build` and open [localhost:8080](http://localhost:8080).
 
 The production service worker caches the page, scripts, styles, fonts, icons and static poster. Reload offline after the first visit to check the fallback. Video playback and fresh feed content require a network connection.
+
+## Agent discovery
+
+Run `npm run build` and `node tests/serve.mjs` to exercise the production files and Worker handlers at [localhost:4173](http://127.0.0.1:4173). The homepage serves HTML by default. Request Markdown with `curl -i -H 'Accept: text/markdown' http://127.0.0.1:4173/`. The Markdown includes the static profile, talks and links to the live feeds. There is no tokenizer in the build.
+
+- The sitemap lists only the homepage. Its URL comes from the HTML canonical link when present and defaults to `https://fellyph.com.br/`. The build regenerates it, the Markdown, discovery cards and skill digest on each run. Keep section anchors and external links out of the sitemap.
+- Review [the crawler policy](agents/robots.txt) before publishing. It allows search, blocks named training crawlers and declines AI training and AI input. The public read-only tools remain accessible. Robots directives express preferences and cannot enforce access control.
+- The [talk finder skill](agents/SKILL.md) describes the shared search. WebMCP registers it on page load in supporting browsers. In Chrome with WebMCP enabled, run `search_talks` with `{"query":"WebMCP"}` in the Application panel. Expect Faro and Rotterdam. The tool leaves the globe selection unchanged.
+- The MCP route supports stateless JSON responses over Streamable HTTP (2025-11-25). The A2A route supports synchronous JSON-RPC `SendMessage` (1.0) with text search terms. Both use the same local talk list. Neither calls a model or the feed providers.
+
+### Release checks
+
+Package `build/` with the [Spacefast file router](https://spacefast.com/docs/functions/) from this checkout after installing dependencies. Check `sf publish build --target preview --dry-run --json` for the Worker bundle and the `.well-known` files. Run `(cd build && sf routing inspect)` to check the two forced homepage rewrites. A static file server alone cannot run the negotiation or POST handlers.
+
+After deployment, check the homepage both with and without the Markdown header, including the `Link` and `Vary` headers. Verify that both cards resolve to working services on the canonical host before publishing DNS.
+
+[The DNS-AID zone fragment](agents/dns-aid.zone) is a separate operator change. Add the records to the existing authoritative zone. The [draft discovery parameters](https://datatracker.ietf.org/doc/html/draft-blwm-dawn-common-discovery-parameters) use experimental numeric keys here, so confirm client support before rollout. Use the DNS provider's DNSSEC signing workflow, verify the matching DS at the parent through the registrar and check both answers through a validating resolver. Expect the SVCB answers and the `ad` flag.
+
+```sh
+dig @1.1.1.1 +dnssec _a2a._agents.fellyph.com.br TYPE64
+dig @1.1.1.1 +dnssec _mcp._agents.fellyph.com.br TYPE64
+```
