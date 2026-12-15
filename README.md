@@ -42,9 +42,9 @@ Open a recorded trace with `npx playwright show-trace path/to/trace.zip`.
 ## Update the profile
 
 - Edit the biography, links and skills in `app/html/template.html`.
-- Edit the Terminal colors, typography and spacing in `app/assets/css/tokens.css`. The build bundles Space Grotesk through Fontsource.
+- Edit the Terminal colors, typography and spacing in `app/assets/css/tokens.css`. The template preloads the Latin Space Grotesk face and the poster. If the font arrives late, the browser keeps the fallback for that page view to prevent reflow. Keep the subset ranges in `app/assets/css/fonts.css` aligned with Fontsource when upgrading.
 - Add an entry to `app/assets/js/globe/talksData.ts` for each talk. Set `lang` for titles in a different language from the page. The first entry is selected on load. The HTML build uses the same data to link to events before the interactive globe loads.
-- Set feed URLs in `app/assets/js/feeds/feedClients.ts`. The headings and source links are static. Each section reserves room for its cards while the provider responds, with a 10-second timeout. WordPress thumbnails use the widths available in featured media.
+- Set feed URLs in `app/assets/js/feeds/feedClients.ts`. Production uses the same-origin `/blog-posts` Worker for the public WordPress query. Development and static hosts without that route use the direct feed. The headings and source links are static. Each section reserves room for its cards while the provider responds, with a 10-second timeout. WordPress thumbnails prefer WebP at each available width and fall back to the original format.
 - Set the hero clips, captions and camera framing in `app/assets/js/hero/heroScenes.ts`. Each cycle shuffles the three scenes and avoids repeating the last one. Only the current video loads.
 - The hero targets 20 fps. After 12 draws averaging more than 8 ms it caps playback rendering at 12 fps. Above 16 ms it also widens the ASCII cells. Both settings recover as drawing gets faster.
 - The hero camera follows a 12-second loop across scenes. Moving the mouse steers the view until the pointer leaves or rests for 1.5 seconds. Pause freezes both the clip and the camera. Reduced motion keeps the camera still even if the visitor presses Play.

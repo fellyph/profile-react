@@ -8,7 +8,7 @@ export const test = base.extend({
     const errors: string[] = [];
     page.on('pageerror', error => errors.push(error.message));
     await page.route(url => url.origin !== baseURL, route => route.abort());
-    await page.route('https://blog.fellyph.com.br/wp-json/wp/v2/posts?*', route =>
+    await page.route('/blog-posts', route =>
       route.fulfill({
         json: [{
           id: 21,

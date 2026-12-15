@@ -2,7 +2,7 @@ import { test, expect } from './fixtures';
 
 test.use({ reducedMotion: 'reduce', viewport: { width: 390, height: 844 } });
 
-const blogURL = 'https://blog.fellyph.com.br/wp-json/wp/v2/posts?*';
+const blogURL = '/blog-posts';
 const videosURL = 'https://api.rss2json.com/v1/api.json?*';
 
 function sampleFeeds(baseURL: string) {

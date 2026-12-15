@@ -13,8 +13,11 @@ export interface FeedItem {
 }
 
 export const FEED_LIMIT = 6;
-export const BLOG_POSTS_URL =
+export const WORDPRESS_POSTS_URL =
   `https://blog.fellyph.com.br/wp-json/wp/v2/posts?per_page=${FEED_LIMIT}&_embed=wp:featuredmedia&_fields=id,date,link,title,excerpt,_links,_embedded`;
+
+// The production Worker reads this public feed without a cross-origin browser request.
+export const BLOG_POSTS_URL = process.env.NODE_ENV === 'production' ? '/blog-posts' : WORDPRESS_POSTS_URL;
 
 export const YOUTUBE_CHANNEL_ID = 'UCPaufJocHYVHj44iwXG95PA';
 export const YOUTUBE_CHANNEL_URL = 'https://www.youtube.com/@FellyphCintra';
@@ -73,6 +76,12 @@ export function formatPublishedDate(dateStr: string): string {
   return dateFormatter.format(date);
 }
 
+function thumbnailSource(size: unknown) {
+  const { sources, source_url } = record(size);
+  const webp = record(record(sources)['image/webp']).source_url;
+  return [webp, source_url].find((url): url is string => isSafeHttpUrl(url) && !/[\s,]/.test(url));
+}
+
 function featuredImage(post: Record<string, unknown>) {
   const images = record(post._embedded)['wp:featuredmedia'];
   const media = record(Array.isArray(images) ? images[0] : undefined);
@@ -81,15 +90,15 @@ function featuredImage(post: Record<string, unknown>) {
   const candidates = new Map<number, string>();
   // Use proportional WordPress sizes, skipping cropped thumbnails and invalid descriptors.
   for (const size of [sizes.medium, sizes.medium_large, sizes.large, sizes.full]) {
-    const { width, source_url } = record(size);
+    const { width } = record(size);
     if (typeof width !== 'number' || !Number.isSafeInteger(width) || width <= 0) continue;
-    if (!isSafeHttpUrl(source_url) || /[\s,]/.test(source_url)) continue;
-    candidates.set(width, source_url);
+    const url = thumbnailSource(size);
+    if (url) candidates.set(width, url);
   }
   return {
     thumbnailUrl: [
-      record(sizes.medium_large).source_url,
-      record(sizes.medium).source_url,
+      thumbnailSource(sizes.medium_large),
+      thumbnailSource(sizes.medium),
       media.source_url,
     ].find(isSafeHttpUrl),
     thumbnailSrcSet: candidates.size > 1
@@ -103,7 +112,11 @@ export async function fetchBlogPosts(
   signal?: AbortSignal,
   limit = FEED_LIMIT
 ): Promise<FeedItem[]> {
-  const response = await fetch(BLOG_POSTS_URL, { signal });
+  let response = await fetch(BLOG_POSTS_URL, { signal });
+  // A plain static server has no Worker route. Preserve the direct feed there.
+  if (BLOG_POSTS_URL !== WORDPRESS_POSTS_URL && response.status === 404) {
+    response = await fetch(WORDPRESS_POSTS_URL, { signal });
+  }
   if (!response.ok) {
     throw new Error(`Blog API HTTP error: ${response.status}`);
   }
