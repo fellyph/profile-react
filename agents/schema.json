@@ -1,0 +1,15 @@
+{
+  "tools": [{
+    "name": "search_talks",
+    "description": "Find Fellyph Cintra’s recent conference talks and workshops. Use when someone wants a session title, a list of appearances or a link to an event.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "query": { "type": "string", "maxLength": 120, "description": "Words from a title, event, city, country or year. Omit to browse all recent talks." },
+        "page": { "type": "integer", "minimum": 1, "description": "Page to read, starting at 1." }
+      },
+      "additionalProperties": false
+    },
+    "annotations": { "readOnlyHint": true }
+  }]
+}
