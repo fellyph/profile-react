@@ -79,6 +79,29 @@ test('a failed blog request leaves the video feed usable', async ({ page }) => {
 test.describe('without JavaScript', () => {
   test.use({ javaScriptEnabled: false });
 
+  test('the share card is in the static HTML and its image is served at the declared size', async ({ page }) => {
+    await page.goto('/');
+    const siteUrl = 'https://fellyph.com.br/';
+    const imagePath = 'social-preview.jpg';
+    const head = page.locator('head');
+    await expect(head.locator('link[rel="canonical"]')).toHaveAttribute('href', siteUrl);
+    await expect(head.locator('meta[property="og:url"]')).toHaveAttribute('content', siteUrl);
+    await expect(head.locator('meta[property="og:title"]')).toHaveAttribute('content', await page.title());
+    await expect(head.locator('meta[property="og:description"]')).toHaveAttribute('content', /open web/);
+    await expect(head.locator('meta[property="og:image"]')).toHaveAttribute('content', siteUrl + imagePath);
+    await expect(head.locator('meta[property="og:image:alt"]')).toHaveAttribute('content', /ASCII sunset/);
+    await expect(head.locator('meta[property="og:image:width"]')).toHaveAttribute('content', '1200');
+    await expect(head.locator('meta[property="og:image:height"]')).toHaveAttribute('content', '630');
+    await expect(head.locator('meta[name="twitter:card"]')).toHaveAttribute('content', 'summary_large_image');
+    await expect(head.locator('meta[name="twitter:image"]')).toHaveAttribute('content', siteUrl + imagePath);
+
+    const imageResponse = await page.goto('/' + imagePath);
+    expect(imageResponse?.ok()).toBe(true);
+    expect(imageResponse?.headers()['content-type']).toBe('image/jpeg');
+    await expect(page.locator('img')).toHaveJSProperty('naturalWidth', 1200);
+    await expect(page.locator('img')).toHaveJSProperty('naturalHeight', 630);
+  });
+
   test('the biography, poster and feed links remain available', async ({ page }) => {
     await page.goto('/');
     await expect(page.getByRole('heading', { level: 1 })).toHaveText('Fellyph Cintra');
