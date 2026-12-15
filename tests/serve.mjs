@@ -14,7 +14,7 @@ for (const rule of readFileSync('build/_redirects', 'utf8').trim().split('\n')) 
 }
 
 const assets = httpServer.createServer({ root: 'build', cache: -1 }).server;
-createServer(async (req, res) => {
+export const server = createServer(async (req, res) => {
   const url = new URL(req.url, 'http://127.0.0.1:4173');
   const route = routes.get(url.pathname);
   if (!route) return assets.emit('request', req, res);

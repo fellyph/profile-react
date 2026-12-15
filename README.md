@@ -16,6 +16,7 @@ Use Node.js 24 and npm to match CI. Run `npm ci`, then `npm start` and open [loc
 | `npm run test:unit` | Run Jest with CI coverage limits |
 | `npm run test:build` | Check icons and file sizes in an existing build |
 | `npm run test:e2e` | Run Playwright against an existing build |
+| `npm run test:lighthouse` | Measure mobile and desktop performance on an existing build |
 | `npm run test:ci` | Type-check, run Jest, build the site and run both production suites |
 
 ## Run the CI checks
@@ -38,6 +39,12 @@ Jest checks calendar dates in Tokyo and the profile browser tests use Los Angele
 
 On failure, download the `browser-failures` artifact from GitHub Actions within seven days.
 Open a recorded trace with `npx playwright show-trace path/to/trace.zip`.
+
+### Read the performance report
+
+Pull requests and manual CI runs audit the built homepage in Chrome. The job summary shows the median for each metric over three cold loads per device. Download the `lighthouse` artifact within seven days to inspect individual reports. For same-repository PRs, CI updates one comment per PR. Forks and Dependabot use the read-only summary.
+
+The 0–100 score measures Lighthouse performance. Check Largest Contentful Paint (LCP) and Cumulative Layout Shift (CLS) alongside it. Total Blocking Time is a lab diagnostic. Real-user Interaction to Next Paint (INP) requires visitor data. The local server and fixture feeds keep these runs independent of the public network, so compare CI runs with each other.
 
 ## Update the profile
 
