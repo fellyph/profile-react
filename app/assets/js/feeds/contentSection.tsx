@@ -62,7 +62,8 @@ const ContentSection = ({
           {feed.items.map((item) => {
             const formattedDate = formatPublishedDate(item.publishedAt);
             return (
-              <article key={item.id} className="content-card">
+              // Both feeds are in Portuguese on an otherwise English page.
+              <article key={item.id} className="content-card" lang="pt-BR">
                 {item.thumbnailUrl && (
                   <img
                     className="content-card__media"
@@ -75,7 +76,7 @@ const ContentSection = ({
                   />
                 )}
                 {formattedDate && (
-                  <time className="content-card__date" dateTime={item.publishedAt}>
+                  <time className="content-card__date" lang="en" dateTime={item.publishedAt}>
                     {formattedDate}
                   </time>
                 )}
