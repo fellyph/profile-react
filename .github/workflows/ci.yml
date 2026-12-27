@@ -74,7 +74,7 @@ jobs:
     steps:
       # No checkout or execution of PR code in the job with comment permissions.
       - name: Update the PR's Lighthouse report
-        uses: actions/github-script@v8
+        uses: actions/github-script@v9
         env:
           SUMMARY: ${{ needs.test.outputs.lighthouse }}
         with:
