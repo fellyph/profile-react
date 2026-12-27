@@ -4,7 +4,7 @@ A React and TypeScript profile with three animated ASCII beach scenes, a globe o
 
 ## Run locally
 
-Use Node.js 24 and npm to match CI. Run `npm ci`, then `npm start` and open [localhost:3000](http://localhost:3000). No API keys are required.
+Use Node.js 24 and npm to match CI. With nvm, `nvm use` reads the version from `.nvmrc`. Run `npm ci`, then `npm start` and open [localhost:3000](http://localhost:3000). No API keys are required.
 
 | Command | Purpose |
 | --- | --- |
@@ -30,7 +30,7 @@ npm ci
 TZ=Asia/Tokyo npm run test:ci
 ```
 
-GitHub Actions runs on pull requests, pushes to `master` or `main`, and manual dispatch.
+GitHub Actions runs on pull requests, pushes to `master` or `main`, and manual dispatch. A new push to a PR cancels the run in progress for that PR. Dependabot proposes npm updates weekly and action updates monthly.
 The browser tests serve `build/` on `127.0.0.1:4173`. They use local feed responses so a provider outage cannot break CI.
 Jest checks calendar dates in Tokyo and the profile browser tests use Los Angeles.
 
@@ -45,7 +45,7 @@ Open a recorded trace with `npx playwright show-trace path/to/trace.zip`.
 
 Pull requests and manual CI runs audit the built homepage in Chrome. The job summary shows the median for each metric over three cold loads per device. Download the `lighthouse` artifact within seven days to inspect individual reports. For same-repository PRs, CI updates one comment per PR. Forks and Dependabot use the read-only summary.
 
-The 0–100 score measures Lighthouse performance. Check Largest Contentful Paint (LCP) and Cumulative Layout Shift (CLS) alongside it. Total Blocking Time is a lab diagnostic. Real-user Interaction to Next Paint (INP) requires visitor data. The local server and fixture feeds keep these runs independent of the public network, so compare CI runs with each other.
+The 0–100 score measures Lighthouse performance. CI fails when a median exceeds 2.5 s for Largest Contentful Paint (LCP) or 0.1 for Cumulative Layout Shift (CLS). The report is still posted when that happens. Total Blocking Time is a lab diagnostic. Real-user Interaction to Next Paint (INP) requires visitor data. The local server and fixture feeds keep these runs independent of the public network, so compare CI runs with each other.
 
 ## Update the profile
 
