@@ -5,6 +5,7 @@ export interface TalkPin {
   lang?: string;
   city: string;
   country: string;
+  month: 'Jan' | 'Feb' | 'Mar' | 'Apr' | 'May' | 'Jun' | 'Jul' | 'Aug' | 'Sep' | 'Oct' | 'Nov' | 'Dec';
   year: number;
   lat: number;
   lng: number;
@@ -18,6 +19,7 @@ export const RECENT_TALKS: TalkPin[] = [
     title: 'Agentic Development with WordPress Playground',
     city: 'Athens',
     country: 'Greece',
+    month: 'Dec',
     year: 2026,
     lat: 37.9838,
     lng: 23.7275,
@@ -29,6 +31,7 @@ export const RECENT_TALKS: TalkPin[] = [
     title: 'Building Websites for the Agent Era with WebMCP',
     city: 'Faro',
     country: 'Portugal',
+    month: 'Nov',
     year: 2026,
     lat: 37.0194,
     lng: -7.9304,
@@ -40,6 +43,7 @@ export const RECENT_TALKS: TalkPin[] = [
     title: 'WebMCP and the Agentic Web',
     city: 'Rotterdam',
     country: 'Netherlands',
+    month: 'Nov',
     year: 2026,
     lat: 51.9244,
     lng: 4.4777,
@@ -51,6 +55,7 @@ export const RECENT_TALKS: TalkPin[] = [
     title: 'Your CMS in the Browser: How WebAssembly is Changing the Game (and Why Your Ecosystem Should Care)',
     city: 'Gdynia',
     country: 'Poland',
+    month: 'Nov',
     year: 2026,
     lat: 54.5189,
     lng: 18.5305,
@@ -62,6 +67,7 @@ export const RECENT_TALKS: TalkPin[] = [
     title: 'Workshop: Building Websites with Agents',
     city: 'Lagos',
     country: 'Portugal',
+    month: 'Nov',
     year: 2026,
     lat: 37.1088,
     lng: -8.6776,
@@ -74,6 +80,7 @@ export const RECENT_TALKS: TalkPin[] = [
     lang: 'pt-BR',
     city: 'Belo Horizonte',
     country: 'Brazil',
+    month: 'Oct',
     year: 2026,
     lat: -19.9167,
     lng: -43.9345,
@@ -86,6 +93,7 @@ export const RECENT_TALKS: TalkPin[] = [
     lang: 'pt-BR',
     city: 'Curitiba',
     country: 'Brazil',
+    month: 'Oct',
     year: 2026,
     lat: -25.4538,
     lng: -49.2528,
@@ -97,6 +105,7 @@ export const RECENT_TALKS: TalkPin[] = [
     title: "What's New in WordPress Playground?",
     city: 'Kraków',
     country: 'Poland',
+    month: 'Jun',
     year: 2026,
     lat: 50.0647,
     lng: 19.945,
@@ -108,6 +117,7 @@ export const RECENT_TALKS: TalkPin[] = [
     title: 'WordPress Playground + AI: Building Autonomous Testing Pipelines',
     city: 'Mumbai',
     country: 'India',
+    month: 'Apr',
     year: 2026,
     lat: 19.076,
     lng: 72.8777,
@@ -119,6 +129,7 @@ export const RECENT_TALKS: TalkPin[] = [
     title: 'PHP at the Edge: Running the Biggest CMS on the Web with WASM',
     city: 'Barcelona',
     country: 'Spain',
+    month: 'Mar',
     year: 2026,
     lat: 41.3874,
     lng: 2.1686,
@@ -131,6 +142,7 @@ export const RECENT_TALKS: TalkPin[] = [
     lang: 'es',
     city: 'Sevilla',
     country: 'Spain',
+    month: 'Jan',
     year: 2026,
     lat: 37.3777,
     lng: -6.002,

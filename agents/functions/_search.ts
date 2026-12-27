@@ -16,14 +16,14 @@ export function searchTalks(talks: TalkPin[], input: unknown) {
   }
 
   const words = normalize(query.trim()).split(/\s+/);
-  const matches = talks.filter(({ title, event, city, country, year }) => {
-    const entry = normalize([title, event, city, country, year].join(' '));
+  const matches = talks.filter(({ title, event, city, country, month, year }) => {
+    const entry = normalize([title, event, city, country, month, year].join(' '));
     return words.every(word => entry.includes(word));
   });
   const pageSize = 3;
   const start = (page - 1) * pageSize;
-  const results = matches.slice(start, start + pageSize).map(({ title, event, city, country, year, url }) =>
-    ({ title, event, city, country, year, url }));
+  const results = matches.slice(start, start + pageSize).map(({ title, event, city, country, month, year, url }) =>
+    ({ title, event, city, country, month, year, url }));
   return {
     page, page_size: pageSize, total_count: matches.length, results,
     hint: !matches.length ? 'Try fewer words.' : !results.length ? 'Try the first page.' : undefined,

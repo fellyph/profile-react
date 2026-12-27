@@ -420,7 +420,7 @@ export function AsciiTalksGlobe({ talks = RECENT_TALKS }: AsciiTalksGlobeProps) 
           <article className="talks-globe__spotlight" aria-live="polite">
             <div className="talks-globe__meta">
               <span className="talks-globe__event">{selectedTalk.event}</span>
-              <span className="talks-globe__year">{selectedTalk.year}</span>
+              <span className="talks-globe__year">{selectedTalk.month} {selectedTalk.year}</span>
             </div>
             <h3
               ref={titleRef}
@@ -473,7 +473,7 @@ export function AsciiTalksGlobe({ talks = RECENT_TALKS }: AsciiTalksGlobeProps) 
                   <span className="talks-globe__pin-dot" aria-hidden="true" />
                   <span className="talks-globe__pin-city">{talk.city}</span>
                   <span className="talks-globe__pin-event">
-                    {talk.event} · {talk.year}
+                    {talk.event} · {talk.month} {talk.year}
                   </span>
                 </button>
               </li>

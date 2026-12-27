@@ -71,6 +71,7 @@ test('MCP and A2A discovery leads to the same talk', async ({ request }) => {
   })).json();
   expect(answer.result.message.role).toBe('ROLE_AGENT');
   expect(answer.result.message.parts[0].text).toContain(talk.title);
+  expect(answer.result.message.parts[0].text).toContain('Nov 2026');
   expect((await (await rpc(a2a, 'SendMessage')).json()).error.code).toBe(-32602);
   expect((await (await rpc(mcp, 'tools/call', { name: 'missing' })).json()).error.code).toBe(-32602);
   const foreign = await request.post(mcp, { headers: { origin: 'https://other.invalid' }, data: {} });

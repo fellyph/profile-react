@@ -18,7 +18,7 @@ export function POST(request) {
     const result = searchTalks(data.talks, { query, page: page ? Number(page[1]) : 1 });
     if (result.error) return failure(id, -32602, result.error);
     const lines = result.results.map(talk =>
-      [talk.title, talk.event, talk.city, talk.country, talk.year, talk.url].filter(Boolean).join(' — '));
+      [talk.title, talk.event, talk.city, talk.country, talk.month + ' ' + talk.year, talk.url].filter(Boolean).join(' — '));
     if (result.hint) lines.push(result.hint);
     if (result.total_count > result.page * result.page_size) lines.push('More results with page:' + (result.page + 1));
     return { message: {

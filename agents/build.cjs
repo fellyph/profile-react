@@ -22,8 +22,8 @@ const markdown = [
   '# ' + text('h1'), '', text('.role'), '', text('.bio'), '',
   '## Skills', '', [...document.querySelectorAll('.skills li')].map(li => li.textContent).join(', '), '',
   '## Recent talks', '',
-  ...talks.map(({ title, url, event, city, country, year }) =>
-    '- ' + (url ? '[' + title + '](' + url + ')' : title) + ' — ' + [event, city, country, year].join(', ')),
+  ...talks.map(({ title, url, event, city, country, month, year }) =>
+    '- ' + (url ? '[' + title + '](' + url + ')' : title) + ' — ' + [event, city, country, month + ' ' + year].join(', ')),
   '', '## Links', '', ...links.map(a => '- [' + a.textContent.trim() + '](' + a.href + ')'), '',
 ].join('\n');
 emit('index.md', markdown);
