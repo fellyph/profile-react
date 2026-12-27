@@ -1,3 +1,4 @@
+import type { Page } from '@playwright/test';
 import { test, expect } from './fixtures';
 
 const captions = ['Meia Praia, Portugal', 'Porto de Mós, Portugal', 'Praia da Batata, Portugal'];
@@ -92,6 +93,21 @@ test('leaves the touch controls out of the desktop layout', async ({ page }) => 
   await expect(page.locator('.ascii-hero__hint')).toBeHidden();
 });
 
+/** Puts one finger on the middle of the scene. */
+async function touchScene(page: Page) {
+  const session = await page.context().newCDPSession(page);
+  const box = (await page.locator('.ascii-hero__canvas').boundingBox())!;
+  const x = box.x + box.width / 2;
+  const y = box.y + box.height / 2;
+  const send = (type: 'touchStart' | 'touchMove' | 'touchEnd', points: { x: number; y: number }[]) =>
+    session.send('Input.dispatchTouchEvent', { type, touchPoints: points });
+  await send('touchStart', [{ x, y }]);
+  return {
+    move: (dx: number, dy: number) => send('touchMove', [{ x: x + dx, y: y + dy }]),
+    lift: () => send('touchEnd', []),
+  };
+}
+
 test.describe('on a phone', () => {
   test.use({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
 
@@ -103,11 +119,6 @@ test.describe('on a phone', () => {
   });
 
   test('the scene follows a sideways drag', async ({ page }) => {
-    const touch = await page.context().newCDPSession(page);
-    const box = (await page.locator('.ascii-hero__canvas').boundingBox())!;
-    const y = box.y + box.height / 2;
-    const send = (type: 'touchStart' | 'touchMove' | 'touchEnd', x?: number) =>
-      touch.send('Input.dispatchTouchEvent', { type, touchPoints: x === undefined ? [] : [{ x, y }] });
     // The sun is the brightest part of the frame behind the characters.
     const sun = () => page.locator('.ascii-hero__glow').evaluate((canvas: HTMLCanvasElement) => {
       const { width, height } = canvas;
@@ -123,26 +134,25 @@ test.describe('on a phone', () => {
     });
 
     await expect(page.locator('.ascii-hero__hint')).toBeVisible();
-    await send('touchStart', 195);
-    for (let x = 185; x >= 25; x -= 20) await send('touchMove', x);
+    const finger = await touchScene(page);
+    for (let dx = -10; dx >= -170; dx -= 20) await finger.move(dx, 0);
     await expect(page.locator('.ascii-hero__hint')).toHaveCount(0);
     // The view holds for as long as the finger stays down.
     await page.waitForTimeout(2000);
     const left = await sun();
-    for (let x = 45; x <= 365; x += 20) await send('touchMove', x);
+    for (let dx = -150; dx <= 170; dx += 20) await finger.move(dx, 0);
     await page.waitForTimeout(1000);
     const right = await sun();
-    await send('touchEnd');
+    await finger.lift();
     expect(right - left).toBeGreaterThan(0.2);
     expect(await page.evaluate(() => scrollY)).toBe(0);
   });
 
   test('a vertical swipe on the scene still scrolls the page', async ({ page }) => {
-    const touch = await page.context().newCDPSession(page);
-    const box = (await page.locator('.ascii-hero__canvas').boundingBox())!;
-    await touch.send('Input.synthesizeScrollGesture', {
-      x: 195, y: box.y + box.height / 2, yDistance: -150, gestureSourceType: 'touch',
-    });
+    // Chrome's synthesizeScrollGesture doesn't scroll any part of the page on Linux.
+    const finger = await touchScene(page);
+    for (let dy = -15; dy >= -150; dy -= 15) await finger.move(0, dy);
+    await finger.lift();
     await expect.poll(() => page.evaluate(() => scrollY)).toBeGreaterThan(100);
     await expect(page.locator('.ascii-hero__hint')).toBeVisible();
   });
