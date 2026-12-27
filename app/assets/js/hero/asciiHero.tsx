@@ -1,6 +1,13 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { FrameBudget } from './frameBudget';
-import { advanceCamera, createCamera, projectScene, steerCamera } from './heroCamera';
+import {
+  advanceCamera,
+  cameraView,
+  createCamera,
+  dragCamera,
+  projectScene,
+  steerCamera,
+} from './heroCamera';
 import { GlyphPicker, SAMPLES_X, SAMPLES_Y } from './glyphPicker';
 import { HERO_SCENES, HeroScene, POSTER_SCENE, shuffleScenes } from './heroScenes';
 import { sweepScene } from './sceneSweep';
@@ -8,6 +15,7 @@ import {
   ASCII_RAMP,
   AsciiGrid,
   CropRect,
+  clamp,
   computeCameraCrop,
   computeCoverCrop,
   computeGridDimensions,
@@ -23,6 +31,13 @@ interface CachedCrop {
   crop: CropRect;
 }
 
+interface Drag {
+  pointerId: number;
+  lastX: number;
+  lastY: number;
+  view: { x: number; y: number; pan: number } | null;
+}
+
 export interface AsciiHeroProps {
   mp4Src?: string;
   webmSrc?: string;
@@ -33,6 +48,10 @@ export interface AsciiHeroProps {
 
 const DEFAULT_TARGET_FPS = 20;
 const SWEEP_SECONDS = 0.9;
+// Sideways travel that tells a drag from a tap or the start of a page scroll.
+const DRAG_SLOP = 8;
+// Share of the hero's width that turns the camera from the center to its limit.
+const DRAG_REACH = 0.35;
 
 type Playback = 'playing' | 'paused' | 'reduced' | 'failed';
 const MOTION_QUERY = '(prefers-reduced-motion: reduce)';
@@ -68,6 +87,7 @@ export function AsciiHero({
   );
   const [displayedScene, setDisplayedScene] = useState<HeroScene | null>(null);
   const isReady = displayedScene !== null;
+  const [hasDragged, setHasDragged] = useState(false);
 
   const containerRef = useRef<HTMLDivElement | null>(null);
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
@@ -89,6 +109,7 @@ export function AsciiHero({
   const projectedFrame = useRef<ImageData | null>(null);
   const outgoingFrame = useRef<ImageData | null>(null);
   const camera = useRef(createCamera());
+  const drag = useRef<Drag | null>(null);
 
   const advanceScene = (failed = false) => {
     const available = failed
@@ -111,10 +132,47 @@ export function AsciiHero({
     });
   };
 
+  const nextScene = () => {
+    // The clip chosen by the last tap is still loading.
+    if (displayedScene !== scene) return;
+    advanceScene();
+    setPlayback('playing');
+  };
+
+  const startDrag = (event: React.PointerEvent<HTMLCanvasElement>) => {
+    if (event.pointerType === 'mouse' || !event.isPrimary) return;
+    const { pointerId, clientX, clientY } = event;
+    drag.current = { pointerId, lastX: clientX, lastY: clientY, view: null };
+  };
+
   const moveCamera = (event: React.PointerEvent<HTMLCanvasElement>) => {
-    if (event.pointerType !== 'mouse' || motionQuery?.matches) return;
+    if (motionQuery?.matches) return;
     const { left, top, width, height } = event.currentTarget.getBoundingClientRect();
     if (!width || !height) return;
+    if (event.pointerType !== 'mouse') {
+      const gesture = drag.current;
+      if (gesture?.pointerId !== event.pointerId) return;
+      const dx = event.clientX - gesture.lastX;
+      const dy = event.clientY - gesture.lastY;
+      if (!gesture.view) {
+        if (Math.abs(dx) < DRAG_SLOP) return;
+        // Pick the scene up where the camera is, without a jump.
+        gesture.view = cameraView(camera.current);
+        setHasDragged(true);
+      } else {
+        // The scene follows the finger, so the camera turns the other way.
+        const reach = width * DRAG_REACH;
+        gesture.view = {
+          x: clamp(gesture.view.x - dx / reach, -1, 1),
+          y: clamp(gesture.view.y - dy / reach, -1, 1),
+          pan: clamp(gesture.view.pan - dx / reach, -1, 1),
+        };
+      }
+      gesture.lastX = event.clientX;
+      gesture.lastY = event.clientY;
+      dragCamera(camera.current, gesture.view, true);
+      return;
+    }
     steerCamera(
       camera.current,
       ((event.clientX - left) / width) * 2 - 1,
@@ -123,7 +181,11 @@ export function AsciiHero({
   };
 
   const resetCamera = useCallback(() => {
-    camera.current.pointer = null;
+    const view = drag.current?.view;
+    drag.current = null;
+    // Hold the view after a drag, so the next one can continue from it.
+    if (view) dragCamera(camera.current, view, false);
+    else camera.current.pointer = null;
   }, []);
 
   useEffect(() => {
@@ -256,7 +318,7 @@ export function AsciiHero({
       const view = motionQuery?.matches
         ? null
         : advanceCamera(camera.current, dt < 0 ? 1 / fps : dt);
-      const crop = computeCameraCrop(cachedCrop.crop, video.videoHeight, view?.y ?? 0);
+      const crop = computeCameraCrop(cachedCrop.crop, video.videoHeight, view?.y, view?.pan);
 
       samplerCtx.drawImage(
         video,
@@ -443,6 +505,7 @@ export function AsciiHero({
         ref={canvasRef}
         className="ascii-hero__canvas"
         aria-hidden="true"
+        onPointerDown={startDrag}
         onPointerMove={isPlaying && visible && isReady ? moveCamera : undefined}
         onPointerLeave={resetCamera}
         onPointerCancel={resetCamera}
@@ -457,29 +520,61 @@ export function AsciiHero({
         {(displayedScene ?? POSTER_SCENE).caption}
       </span>
 
-      {playback !== 'failed' && (
-        <button
-          type="button"
-          className="ascii-hero__toggle"
-          onClick={() => setPlayback(isPlaying ? 'paused' : 'playing')}
-          aria-label={isPlaying ? 'Pause ASCII animation' : 'Play ASCII animation'}
-        >
-          <svg
-            className="ascii-hero__toggle-icon"
-            viewBox="0 0 12 12"
-            width="10"
-            height="10"
-            fill="currentColor"
-            aria-hidden="true"
-          >
-            {isPlaying ? (
-              <path d="M2 1.5h3v9H2zM7 1.5h3v9H7z" />
-            ) : (
-              <polygon points="2.5,1.5 10.5,6 2.5,10.5" />
-            )}
+      {isPlaying && isReady && !hasDragged && !motionQuery?.matches && (
+        <span className="ascii-hero__hint" aria-hidden="true">
+          <svg viewBox="0 0 24 24">
+            <path d="M7 8l-4 4 4 4M17 8l4 4-4 4M3 12h18" />
           </svg>
-          <span>{isPlaying ? 'Pause' : 'Play'}</span>
-        </button>
+          Drag to look around
+        </span>
+      )}
+
+      {playback !== 'failed' && (
+        <div className="ascii-hero__controls">
+          {isReady && !loop && (
+            <button
+              type="button"
+              className="ascii-hero__toggle ascii-hero__next"
+              onClick={nextScene}
+              aria-label="Next beach"
+              aria-busy={displayedScene !== scene}
+            >
+              <svg
+                className="ascii-hero__toggle-icon"
+                viewBox="0 0 12 12"
+                width="10"
+                height="10"
+                fill="currentColor"
+                aria-hidden="true"
+              >
+                <path d="M1.5 1.5 8 6l-6.5 4.5zM8.5 1.5h2v9h-2z" />
+              </svg>
+              <span>Next</span>
+            </button>
+          )}
+          <button
+            type="button"
+            className="ascii-hero__toggle"
+            onClick={() => setPlayback(isPlaying ? 'paused' : 'playing')}
+            aria-label={isPlaying ? 'Pause ASCII animation' : 'Play ASCII animation'}
+          >
+            <svg
+              className="ascii-hero__toggle-icon"
+              viewBox="0 0 12 12"
+              width="10"
+              height="10"
+              fill="currentColor"
+              aria-hidden="true"
+            >
+              {isPlaying ? (
+                <path d="M2 1.5h3v9H2zM7 1.5h3v9H7z" />
+              ) : (
+                <polygon points="2.5,1.5 10.5,6 2.5,10.5" />
+              )}
+            </svg>
+            <span>{isPlaying ? 'Pause' : 'Play'}</span>
+          </button>
+        </div>
       )}
     </div>
   );

@@ -6,27 +6,50 @@ const FOCAL_LENGTH = 1.6; // In half-frame widths, about a 64 degree horizontal 
 
 interface Camera {
   elapsed: number;
-  pointer: { x: number; y: number; remaining: number } | null;
+  pointer: { x: number; y: number; pan: number; remaining: number } | null;
   steering: number;
   x: number;
   y: number;
+  // Extra sideways travel that only a drag uses.
+  pan: number;
 }
 
 export function createCamera(): Camera {
-  return { elapsed: 0, pointer: null, steering: 0, x: 0, y: 0 };
+  return { elapsed: 0, pointer: null, steering: 0, x: 0, y: 0, pan: 0 };
 }
 
 export function steerCamera(camera: Camera, x: number, y: number) {
   camera.pointer = {
     x: clamp(x, -1, 1),
     y: clamp(y, -1, 1),
+    pan: 0,
     remaining: POINTER_HOLD_SECONDS,
+  };
+}
+
+/** Moves the view with a finger. A held view waits for release before it drifts again. */
+export function dragCamera(
+  camera: Camera,
+  { x, y, pan }: { x: number; y: number; pan: number },
+  held: boolean
+) {
+  camera.pointer = { x, y, pan, remaining: held ? Infinity : POINTER_HOLD_SECONDS };
+}
+
+export function cameraView(camera: Camera) {
+  const phase = camera.elapsed * (2 * Math.PI / ORBIT_SECONDS);
+  // Keep the orbit running underneath the pointer so letting go never rewinds it.
+  const drift = 1 - camera.steering;
+  return {
+    x: camera.x + drift * 0.56 * Math.sin(phase),
+    y: camera.y + drift * 0.34 * Math.sin(2 * phase),
+    z: (1 - Math.cos(phase)) / 2,
+    pan: camera.pan,
   };
 }
 
 export function advanceCamera(camera: Camera, seconds: number) {
   camera.elapsed = (camera.elapsed + seconds) % ORBIT_SECONDS;
-  const phase = camera.elapsed * (2 * Math.PI / ORBIT_SECONDS);
   const target = camera.pointer;
   if (target) {
     target.remaining -= seconds;
@@ -36,14 +59,8 @@ export function advanceCamera(camera: Camera, seconds: number) {
   camera.steering += ((target ? 1 : 0) - camera.steering) * ease;
   camera.x += ((target?.x ?? 0) - camera.x) * ease;
   camera.y += ((target?.y ?? 0) - camera.y) * ease;
-
-  // Keep the orbit running underneath the pointer so letting go never rewinds it.
-  const drift = 1 - camera.steering;
-  return {
-    x: camera.x + drift * 0.56 * Math.sin(phase),
-    y: camera.y + drift * 0.34 * Math.sin(2 * phase),
-    z: (1 - Math.cos(phase)) / 2,
-  };
+  camera.pan += ((target?.pan ?? 0) - camera.pan) * ease;
+  return cameraView(camera);
 }
 
 export function projectScene(

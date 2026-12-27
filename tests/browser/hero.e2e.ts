@@ -36,8 +36,8 @@ for (const format of ['webm', 'mp4']) {
       const location = page.locator('.place');
       const caption = await location.innerText();
       const label = await location.boundingBox();
-      const pause = await page.getByRole('button', { name: 'Pause ASCII animation' }).boundingBox();
-      expect(label!.x + label!.width).toBeLessThanOrEqual(pause!.x);
+      const controls = await page.locator('.ascii-hero__controls').boundingBox();
+      expect(label!.x + label!.width).toBeLessThanOrEqual(controls!.x);
       expect(caption).not.toBe(seen[seen.length - 1]);
       seen.push(caption);
       // Exercise the real ended event without waiting through every clip.
@@ -83,4 +83,85 @@ test('reduced motion waits for explicit playback and leaves the globe still', as
   await expect(page.locator('video')).toHaveJSProperty('paused', false);
   await expect(page.locator('.ascii-hero__canvas')).toHaveCSS('opacity', '1');
   await expect(page.getByRole('button', { name: 'Spin globe' })).toBeVisible();
+});
+
+test('leaves the touch controls out of the desktop layout', async ({ page }) => {
+  await page.goto('/');
+  await expect(page.locator('.ascii-hero__stage--ready')).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Next beach' })).toBeHidden();
+  await expect(page.locator('.ascii-hero__hint')).toBeHidden();
+});
+
+test.describe('on a phone', () => {
+  test.use({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
+
+  test.beforeEach(async ({ page }) => {
+    // Keep the scenes in file order so every run starts at Meia Praia.
+    await page.addInitScript(() => { Math.random = () => 0.99; });
+    await page.goto('/');
+    await expect(page.locator('.ascii-hero__stage--ready')).toBeVisible();
+  });
+
+  test('the scene follows a sideways drag', async ({ page }) => {
+    const touch = await page.context().newCDPSession(page);
+    const box = (await page.locator('.ascii-hero__canvas').boundingBox())!;
+    const y = box.y + box.height / 2;
+    const send = (type: 'touchStart' | 'touchMove' | 'touchEnd', x?: number) =>
+      touch.send('Input.dispatchTouchEvent', { type, touchPoints: x === undefined ? [] : [{ x, y }] });
+    // The sun is the brightest part of the frame behind the characters.
+    const sun = () => page.locator('.ascii-hero__glow').evaluate((canvas: HTMLCanvasElement) => {
+      const { width, height } = canvas;
+      const { data } = canvas.getContext('2d')!.getImageData(0, 0, width, height);
+      let total = 0;
+      let sum = 0;
+      for (let i = 0; i < data.length; i += 4) {
+        if (data[i + 2] < 200) continue;
+        total++;
+        sum += (i / 4) % width;
+      }
+      return sum / total / width;
+    });
+
+    await expect(page.locator('.ascii-hero__hint')).toBeVisible();
+    await send('touchStart', 195);
+    for (let x = 185; x >= 25; x -= 20) await send('touchMove', x);
+    await expect(page.locator('.ascii-hero__hint')).toHaveCount(0);
+    // The view holds for as long as the finger stays down.
+    await page.waitForTimeout(2000);
+    const left = await sun();
+    for (let x = 45; x <= 365; x += 20) await send('touchMove', x);
+    await page.waitForTimeout(1000);
+    const right = await sun();
+    await send('touchEnd');
+    expect(right - left).toBeGreaterThan(0.2);
+    expect(await page.evaluate(() => scrollY)).toBe(0);
+  });
+
+  test('a vertical swipe on the scene still scrolls the page', async ({ page }) => {
+    const touch = await page.context().newCDPSession(page);
+    const box = (await page.locator('.ascii-hero__canvas').boundingBox())!;
+    await touch.send('Input.synthesizeScrollGesture', {
+      x: 195, y: box.y + box.height / 2, yDistance: -150, gestureSourceType: 'touch',
+    });
+    await expect.poll(() => page.evaluate(() => scrollY)).toBeGreaterThan(100);
+    await expect(page.locator('.ascii-hero__hint')).toBeVisible();
+  });
+
+  test('Next changes the beach and resumes a paused scene', async ({ page }) => {
+    const next = page.getByRole('button', { name: 'Next beach' });
+    await next.tap();
+    await expect(page.locator('.place')).toHaveText(captions[1]);
+    await page.getByRole('button', { name: 'Pause ASCII animation' }).tap();
+    await expect(page.locator('video')).toHaveJSProperty('paused', true);
+    await next.tap();
+    await expect(page.locator('.place')).toHaveText(captions[2]);
+    await expect(page.locator('video')).toHaveJSProperty('paused', false);
+  });
+
+  test('reduced motion keeps the camera still and offers no drag hint', async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    await page.getByRole('button', { name: 'Play ASCII animation' }).tap();
+    await expect(page.getByRole('button', { name: 'Next beach' })).toBeVisible();
+    await expect(page.locator('.ascii-hero__hint')).toHaveCount(0);
+  });
 });
