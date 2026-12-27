@@ -1,7 +1,16 @@
 import { FrameBudget } from '../hero/frameBudget';
 
+it('does not slow the animation because of the setup in the first draw', () => {
+  const budget = new FrameBudget();
+  budget.record(200);
+  for (let i = 0; i < 12; i++) budget.record(3);
+  expect(budget.frameRate(20)).toBe(20);
+  expect(budget.targetCharWidth).toBeUndefined();
+});
+
 it('reduces frame rate before detail and recovers after sustained fast draws', () => {
   const budget = new FrameBudget();
+  budget.record(3);
   function sample(ms: number, frames = 12) {
     for (let i = 0; i < frames; i++) budget.record(ms);
     return [budget.frameRate(20), budget.targetCharWidth];

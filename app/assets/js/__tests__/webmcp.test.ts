@@ -16,6 +16,7 @@ test('registers on the document, survives history restoration and releases the t
   expect(tool).toMatchObject(schema.tools[0]);
   expect(tool.execute({ query: 'krakow' }).results[0].city).toBe('Kraków');
   expect(tool.execute({ query: 'WEBMCP Portugal' }).total_count).toBe(1);
+  expect(tool.execute({ query: 'jun 2026' }).results).toMatchObject([{ city: 'Kraków', month: 'Jun', year: 2026 }]);
   expect(tool.execute({ query: 'missing' }).hint).toBeTruthy();
   expect(tool.execute({ page: 0 }).code).toBe('INVALID_INPUT');
   expect(tool.execute({ unknown: 1 }).code).toBe('INVALID_INPUT');

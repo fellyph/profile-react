@@ -9,6 +9,11 @@ on:
 permissions:
   contents: read
 
+# A new push replaces the run in progress for the same PR. Other runs always finish.
+concurrency:
+  group: ci-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: true
+
 jobs:
   test:
     runs-on: ubuntu-latest
@@ -16,10 +21,10 @@ jobs:
     outputs:
       lighthouse: ${{ steps.lighthouse.outputs.summary }}
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
         with:
-          node-version: 24
+          node-version-file: .nvmrc
           cache: npm
       - run: npm ci --no-audit --no-fund
       - name: Type-check the app and browser tests
@@ -37,7 +42,7 @@ jobs:
         run: npm run test:e2e
       - name: Save browser failure screenshots and traces
         if: failure()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: browser-failures
           path: test-results/
@@ -48,8 +53,8 @@ jobs:
         id: lighthouse
         run: npm run test:lighthouse
       - name: Save mobile and desktop Lighthouse reports
-        if: steps.lighthouse.outcome == 'success'
-        uses: actions/upload-artifact@v4
+        if: ${{ !cancelled() && steps.lighthouse.outputs.summary }}
+        uses: actions/upload-artifact@v7
         with:
           name: lighthouse
           path: test-results/lighthouse/*.html
@@ -57,7 +62,9 @@ jobs:
 
   report:
     needs: test
+    # Also report a run that missed its targets.
     if: >-
+      !cancelled() && needs.test.outputs.lighthouse &&
       github.event_name == 'pull_request' &&
       github.event.pull_request.head.repo.full_name == github.repository &&
       github.actor != 'dependabot[bot]'

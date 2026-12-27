@@ -1,9 +1,8 @@
 import {
-  ASCII_RAMP,
   computeCameraCrop,
   computeCoverCrop,
   computeGridDimensions,
-  renderPixelsToAsciiCanvas,
+  renderAsciiCanvas,
 } from '../hero/asciiConverter';
 import {
   advanceCamera,
@@ -147,7 +146,13 @@ describe('asciiConverter utilities', () => {
     });
   });
 
-  describe('renderPixelsToAsciiCanvas', () => {
+  describe('renderAsciiCanvas', () => {
+    const cells = (...pixels: number[][]) => ({
+      chars: [' ', '#'],
+      glyphs: Uint8Array.from(pixels, ([r, g, b]) => (r + g + b ? 1 : 0)),
+      colors: Uint8ClampedArray.from(pixels.flatMap((pixel) => [...pixel, 255])),
+    });
+
     it('skips blank cells and keeps the original warm sunset color', () => {
       const fillRect = jest.fn();
       const fillText = jest.fn();
@@ -160,12 +165,12 @@ describe('asciiConverter utilities', () => {
         fillText,
       } as unknown as CanvasRenderingContext2D;
 
-      const pixels = new Uint8ClampedArray([
-        0, 0, 0, 255,
-        255, 190, 60, 255,
-      ]);
+      const pixels = cells(
+        [0, 0, 0],
+        [255, 190, 60]
+      );
 
-      renderPixelsToAsciiCanvas(
+      renderAsciiCanvas(
         mockCtx,
         pixels,
         { cols: 2, rows: 1, cellWidth: 10, cellHeight: 16, fontSize: 16 },
@@ -175,7 +180,7 @@ describe('asciiConverter utilities', () => {
 
       expect(fillRect).toHaveBeenCalledWith(0, 0, 20, 16);
       expect(fillText).toHaveBeenCalledTimes(1);
-      expect(fillText).toHaveBeenCalledWith(expect.any(String), 10, 0);
+      expect(fillText).toHaveBeenCalledWith('#', 10, 0);
       expect(mockCtx.fillStyle).toBe('rgb(248,200,32)');
     });
 
@@ -192,16 +197,16 @@ describe('asciiConverter utilities', () => {
         }),
       } as unknown as CanvasRenderingContext2D;
 
-      const pixels = new Uint8ClampedArray([
-        255, 190, 60, 255,
-        255, 191, 61, 255,
-        0, 0, 0, 255,
-        255, 190, 60, 255,
-        40, 220, 255, 255,
-        40, 220, 255, 255,
-      ]);
+      const pixels = cells(
+        [255, 190, 60],
+        [255, 191, 61],
+        [0, 0, 0],
+        [255, 190, 60],
+        [40, 220, 255],
+        [40, 220, 255]
+      );
 
-      renderPixelsToAsciiCanvas(
+      renderAsciiCanvas(
         mockCtx,
         pixels,
         { cols: 6, rows: 1, cellWidth: 10, cellHeight: 16, fontSize: 16 },
@@ -226,18 +231,6 @@ describe('asciiConverter utilities', () => {
       }
     });
 
-    it('maps dark and bright cells to opposite ends of the ramp and ignores an empty ramp', () => {
-      const ctx = { fillRect: jest.fn(), fillText: jest.fn() } as unknown as CanvasRenderingContext2D;
-      const pixels = new Uint8ClampedArray([0, 0, 0, 255, 255, 255, 255, 255]);
-      const grid = { cols: 2, rows: 1, cellWidth: 10, cellHeight: 16, fontSize: 16 };
-      renderPixelsToAsciiCanvas(ctx, pixels, grid, 20, 16, '');
-      expect(ctx.fillText).not.toHaveBeenCalled();
-      renderPixelsToAsciiCanvas(ctx, pixels, grid, 20, 16);
-      expect(ctx.fillText).toHaveBeenCalledTimes(1);
-      expect(ctx.fillText).toHaveBeenCalledWith(ASCII_RAMP[ASCII_RAMP.length - 1], 10, 0);
-      expect(ctx.fillStyle).toBe('rgb(248,248,248)');
-    });
-
     it('aligns batched runs with horizontal scaling when canvas measurement and transform APIs exist', () => {
       const save = jest.fn();
       const scale = jest.fn();
@@ -257,14 +250,14 @@ describe('asciiConverter utilities', () => {
         restore,
       } as unknown as CanvasRenderingContext2D;
 
-      const pixels = new Uint8ClampedArray([
-        255, 190, 60, 255,
-        255, 190, 60, 255,
-        0, 0, 0, 255,
-        40, 220, 255, 255,
-      ]);
+      const pixels = cells(
+        [255, 190, 60],
+        [255, 190, 60],
+        [0, 0, 0],
+        [40, 220, 255]
+      );
 
-      renderPixelsToAsciiCanvas(
+      renderAsciiCanvas(
         mockCtx,
         pixels,
         { cols: 4, rows: 1, cellWidth: 10, cellHeight: 18, fontSize: 19 },

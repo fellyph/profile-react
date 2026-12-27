@@ -49,7 +49,7 @@ export function advanceCamera(camera: Camera, seconds: number) {
 export function projectScene(
   source: Uint8ClampedArray,
   output: Uint8ClampedArray,
-  { cols, rows }: AsciiGrid,
+  { cols, rows }: Pick<AsciiGrid, 'cols' | 'rows'>,
   crop: CropRect,
   videoHeight: number,
   { horizonY, shorelineY }: { horizonY: number; shorelineY: number },
@@ -69,7 +69,9 @@ export function projectScene(
   const scale = 0.94 - 0.06 * view.x ** 2 - 0.015 * view.z;
   const forward = 0.11 + 0.12 * view.x ** 2 + 0.16 * view.z;
   const lateral = 0.205 * view.x;
-  const stride = cols * 4;
+  // Copy whole RGBA pixels. This runs for every sample of every frame.
+  const from = new Uint32Array(source.buffer, source.byteOffset, cols * rows);
+  const to = new Uint32Array(output.buffer, output.byteOffset, cols * rows);
 
   let dest = 0;
   for (let row = 0; row < rows; row++) {
@@ -87,20 +89,8 @@ export function projectScene(
       const u = clamp(half + (x * cos + originX) * half * inverseZ, 0, cols - 1);
       const v = clamp(horizon + height * inverseZ, 0, rows - 1);
 
-      // Bilinear sampling keeps sub-cell motion smooth on the fixed ASCII grid.
-      const left = Math.min(Math.floor(u), cols - 2);
-      const top = Math.min(Math.floor(v), rows - 2);
-      const fx = u - left;
-      const fy = v - top;
-      const offset = top * stride + left * 4;
-      for (let c = 0; c < 3; c++) {
-        const a = offset + c;
-        const b = a + stride;
-        const upper = source[a] + (source[a + 4] - source[a]) * fx;
-        const lower = source[b] + (source[b + 4] - source[b]) * fx;
-        output[dest++] = upper + (lower - upper) * fy;
-      }
-      output[dest++] = 255;
+      // The nearest sample is enough because every character averages several.
+      to[dest++] = from[Math.floor(v + 0.5) * cols + Math.floor(u + 0.5)];
     }
   }
 }

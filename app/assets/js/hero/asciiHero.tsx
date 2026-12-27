@@ -1,7 +1,9 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { FrameBudget } from './frameBudget';
 import { advanceCamera, createCamera, projectScene, steerCamera } from './heroCamera';
+import { GlyphPicker, SAMPLES_X, SAMPLES_Y } from './glyphPicker';
 import { HERO_SCENES, HeroScene, POSTER_SCENE, shuffleScenes } from './heroScenes';
+import { sweepScene } from './sceneSweep';
 import {
   ASCII_RAMP,
   AsciiGrid,
@@ -9,7 +11,7 @@ import {
   computeCameraCrop,
   computeCoverCrop,
   computeGridDimensions,
-  renderPixelsToAsciiCanvas,
+  renderAsciiCanvas,
 } from './asciiConverter';
 
 interface CachedCrop {
@@ -30,16 +32,10 @@ export interface AsciiHeroProps {
 }
 
 const DEFAULT_TARGET_FPS = 20;
-const DISSOLVE_SECONDS = 0.75;
+const SWEEP_SECONDS = 0.9;
 
 type Playback = 'playing' | 'paused' | 'reduced' | 'failed';
 const MOTION_QUERY = '(prefers-reduced-motion: reduce)';
-
-interface ProjectedFrame {
-  width: number;
-  height: number;
-  data: Uint8ClampedArray;
-}
 
 export function AsciiHero({
   mp4Src,
@@ -76,11 +72,13 @@ export function AsciiHero({
   const containerRef = useRef<HTMLDivElement | null>(null);
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const videoRef = useRef<HTMLVideoElement | null>(null);
-  const samplerCanvasRef = useRef<HTMLCanvasElement | null>(null);
+  // Holds the projected frame. CSS stretches it over the text as a glow.
+  const samplerRef = useRef<HTMLCanvasElement | null>(null);
   const samplerCtxRef = useRef<CanvasRenderingContext2D | null>(null);
   const displayCtxRef = useRef<CanvasRenderingContext2D | null>(null);
 
   const budget = useRef(new FrameBudget()).current;
+  const pickerRef = useRef<{ ramp: string; picker: GlyphPicker } | null>(null);
   const gridRef = useRef<AsciiGrid | null>(null);
   const cropCacheRef = useRef<CachedCrop | null>(null);
   const sizeRef = useRef<{ width: number; height: number }>({
@@ -88,8 +86,8 @@ export function AsciiHero({
     height: 0,
   });
   const lastVideoTimeRef = useRef<number | null>(null);
-  const projectedFrame = useRef<ProjectedFrame | null>(null);
-  const outgoingFrame = useRef<ProjectedFrame | null>(null);
+  const projectedFrame = useRef<ImageData | null>(null);
+  const outgoingFrame = useRef<ImageData | null>(null);
   const camera = useRef(createCamera());
 
   const advanceScene = (failed = false) => {
@@ -101,7 +99,7 @@ export function AsciiHero({
       return;
     }
 
-    // Blend from the last projected view, with the outgoing scene's own horizon.
+    // Sweep over the last projected view, with the outgoing scene's own horizon.
     if (projectedFrame.current && !motionQuery?.matches) {
       outgoingFrame.current = projectedFrame.current;
       projectedFrame.current = null;
@@ -177,12 +175,14 @@ export function AsciiHero({
     (force = false, mediaTime?: number) => {
       const video = videoRef.current;
       const canvas = canvasRef.current;
+      const sampler = samplerRef.current;
       const grid = gridRef.current;
       const { width, height } = sizeRef.current;
 
       if (
         !video ||
         !canvas ||
+        !sampler ||
         !grid ||
         width <= 0 ||
         height <= 0 ||
@@ -205,15 +205,12 @@ export function AsciiHero({
       }
 
       const start = performance.now();
-      let sampler = samplerCanvasRef.current;
-      if (!sampler) {
-        sampler = document.createElement('canvas');
-        samplerCanvasRef.current = sampler;
-      }
-
-      if (sampler.width !== grid.cols || sampler.height !== grid.rows) {
-        sampler.width = grid.cols;
-        sampler.height = grid.rows;
+      const sampled = { cols: grid.cols * SAMPLES_X, rows: grid.rows * SAMPLES_Y };
+      if (sampler.width !== sampled.cols || sampler.height !== sampled.rows) {
+        sampler.width = sampled.cols;
+        sampler.height = sampled.rows;
+        // The last row of text can extend past the hero.
+        sampler.style.height = `${grid.rows * grid.cellHeight}px`;
       }
 
       let samplerCtx = samplerCtxRef.current;
@@ -269,48 +266,39 @@ export function AsciiHero({
         crop.sh,
         0,
         0,
-        grid.cols,
-        grid.rows
+        sampled.cols,
+        sampled.rows
       );
 
-      let pixels: Uint8ClampedArray = samplerCtx.getImageData(0, 0, grid.cols, grid.rows).data;
+      const source = samplerCtx.getImageData(0, 0, sampled.cols, sampled.rows);
+      let image = source;
       if (view) {
         let frame = projectedFrame.current;
-        if (!frame || frame.width !== grid.cols || frame.height !== grid.rows) {
-          frame = {
-            width: grid.cols,
-            height: grid.rows,
-            data: new Uint8ClampedArray(pixels.length),
-          };
+        if (!frame || frame.width !== sampled.cols || frame.height !== sampled.rows) {
+          frame = samplerCtx.createImageData(sampled.cols, sampled.rows);
           projectedFrame.current = frame;
         }
-        projectScene(pixels, frame.data, grid, crop, video.videoHeight, scene, view);
-        pixels = frame.data;
+        projectScene(source.data, frame.data, sampled, crop, video.videoHeight, scene, view);
+        image = frame;
       }
       const outgoing = outgoingFrame.current;
       if (outgoing) {
         if (
-          timestamp >= DISSOLVE_SECONDS ||
-          outgoing.width !== grid.cols ||
-          outgoing.height !== grid.rows
+          timestamp >= SWEEP_SECONDS ||
+          outgoing.width !== sampled.cols ||
+          outgoing.height !== sampled.rows
         ) {
           outgoingFrame.current = null;
         } else {
-          const t = timestamp / DISSOLVE_SECONDS;
-          const mix = t * t * (3 - 2 * t);
-          for (let i = 0; i < pixels.length; i++) {
-            pixels[i] = outgoing.data[i] * (1 - mix) + pixels[i] * mix;
-          }
+          sweepScene(image.data, outgoing.data, grid, timestamp / SWEEP_SECONDS);
         }
       }
-      renderPixelsToAsciiCanvas(
-        displayCtx,
-        pixels,
-        grid,
-        width,
-        height,
-        ramp
-      );
+      if (image !== source) samplerCtx.putImageData(image, 0, 0);
+      if (pickerRef.current?.ramp !== ramp) {
+        pickerRef.current = { ramp, picker: new GlyphPicker(ramp) };
+      }
+      const cells = pickerRef.current.picker.pick(image.data, grid);
+      renderAsciiCanvas(displayCtx, cells, grid, width, height);
       if (previous === null) setDisplayedScene(scene);
       lastVideoTimeRef.current = timestamp;
 
@@ -459,6 +447,7 @@ export function AsciiHero({
         onPointerLeave={resetCamera}
         onPointerCancel={resetCamera}
       />
+      <canvas ref={samplerRef} className="ascii-hero__glow" aria-hidden="true" />
 
       <span className="place">
         <svg viewBox="0 0 24 24" aria-hidden="true">

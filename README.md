@@ -4,7 +4,7 @@ A React and TypeScript profile with three animated ASCII beach scenes, a globe o
 
 ## Run locally
 
-Use Node.js 24 and npm to match CI. Run `npm ci`, then `npm start` and open [localhost:3000](http://localhost:3000). No API keys are required.
+Use Node.js 24 and npm to match CI. With nvm, `nvm use` reads the version from `.nvmrc`. Run `npm ci`, then `npm start` and open [localhost:3000](http://localhost:3000). No API keys are required.
 
 | Command | Purpose |
 | --- | --- |
@@ -17,6 +17,7 @@ Use Node.js 24 and npm to match CI. Run `npm ci`, then `npm start` and open [loc
 | `npm run test:build` | Check icons and file sizes in an existing build |
 | `npm run test:e2e` | Run Playwright against an existing build |
 | `npm run test:lighthouse` | Measure mobile and desktop performance on an existing build |
+| `npm run poster` | Redraw the hero poster and the share card from an existing build |
 | `npm run test:ci` | Type-check, run Jest, build the site and run both production suites |
 
 ## Run the CI checks
@@ -29,7 +30,7 @@ npm ci
 TZ=Asia/Tokyo npm run test:ci
 ```
 
-GitHub Actions runs on pull requests, pushes to `master` or `main`, and manual dispatch.
+GitHub Actions runs on pull requests, pushes to `master` or `main`, and manual dispatch. A new push to a PR cancels the run in progress for that PR. Dependabot proposes npm updates weekly and action updates monthly.
 The browser tests serve `build/` on `127.0.0.1:4173`. They use local feed responses so a provider outage cannot break CI.
 Jest checks calendar dates in Tokyo and the profile browser tests use Los Angeles.
 
@@ -44,18 +45,21 @@ Open a recorded trace with `npx playwright show-trace path/to/trace.zip`.
 
 Pull requests and manual CI runs audit the built homepage in Chrome. The job summary shows the median for each metric over three cold loads per device. Download the `lighthouse` artifact within seven days to inspect individual reports. For same-repository PRs, CI updates one comment per PR. Forks and Dependabot use the read-only summary.
 
-The 0–100 score measures Lighthouse performance. Check Largest Contentful Paint (LCP) and Cumulative Layout Shift (CLS) alongside it. Total Blocking Time is a lab diagnostic. Real-user Interaction to Next Paint (INP) requires visitor data. The local server and fixture feeds keep these runs independent of the public network, so compare CI runs with each other.
+The 0–100 score measures Lighthouse performance. CI fails when a median exceeds 2.5 s for Largest Contentful Paint (LCP) or 0.1 for Cumulative Layout Shift (CLS). The report is still posted when that happens. Total Blocking Time is a lab diagnostic. Real-user Interaction to Next Paint (INP) requires visitor data. The local server and fixture feeds keep these runs independent of the public network, so compare CI runs with each other.
 
 ## Update the profile
 
-- Edit the biography, links and skills in `app/html/template.html`.
+- Edit the biography, links and skills in `app/html/template.html`. "Invite me to speak" opens LinkedIn.
+- Babel compiles for the `browserslist` in `package.json`, so the output doesn't depend on the Node.js version that runs the build.
 - Edit the Terminal colors, typography and spacing in `app/assets/css/tokens.css`. The template preloads the Latin Space Grotesk face and the poster. If the font arrives late, the browser keeps the fallback for that page view to prevent reflow. Keep the subset ranges in `app/assets/css/fonts.css` aligned with Fontsource when upgrading.
-- Add an entry to `app/assets/js/globe/talksData.ts` for each talk. Set `lang` for titles in a different language from the page. The first entry is selected on load. The HTML build uses the same data to link to events before the interactive globe loads.
+- Add an entry to `app/assets/js/globe/talksData.ts` for each talk. Take the month from the event page and keep the newest talk first. Set `lang` for titles in a different language from the page. The first entry is selected on load. The HTML build uses the same data to link to events before the interactive globe loads.
 - Set feed URLs in `app/assets/js/feeds/feedClients.ts`. Production uses the same-origin `/blog-posts` Worker for the public WordPress query. Development and static hosts without that route use the direct feed. The headings and source links are static. Each section reserves room for its cards while the provider responds, with a 10-second timeout. WordPress thumbnails prefer WebP at each available width and fall back to the original format.
 - Set the hero clips, captions and camera framing in `app/assets/js/hero/heroScenes.ts`. Each cycle shuffles the three scenes and avoids repeating the last one. Only the current video loads.
-- The hero targets 20 fps. After 12 draws averaging more than 8 ms it caps playback rendering at 12 fps. Above 16 ms it also widens the ASCII cells. Both settings recover as drawing gets faster.
+- `app/assets/js/hero/glyphPicker.ts` samples six points inside each character cell. Flat areas follow `ASCII_RAMP`. Edges use the printable character whose shape fits best, measured from the visitor's own font. A character stays until another one fits clearly better, which keeps video noise from flickering.
+- `app/assets/js/hero/sceneSweep.ts` changes scenes with a band of green noise that moves down the screen. With reduced motion the scene changes at once.
+- The hero targets 20 fps. The first draw doesn't count because it also measures the font. After 12 draws averaging more than 8 ms it caps playback rendering at 12 fps. Above 16 ms it also widens the ASCII cells. Both settings recover as drawing gets faster.
 - The hero camera follows a 12-second loop across scenes. Moving the mouse steers the view until the pointer leaves or rests for 1.5 seconds. Pause freezes both the clip and the camera. Reduced motion keeps the camera still even if the visitor presses Play.
-- Keep silent WebM and MP4 versions in `app/assets/video/`. The Meia Praia poster appears during initial loading, when all clips fail or when a visitor prefers reduced motion.
+- Keep silent WebM and MP4 versions in `app/assets/video/`. The Meia Praia poster appears during initial loading, when all clips fail or when a visitor prefers reduced motion. After changing the renderer, run `npm run build` and `npm run poster`, then build again. The script also redraws `app/assets/images/social-preview.jpg`.
 
 ## Check the production build
 

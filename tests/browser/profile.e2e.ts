@@ -107,10 +107,12 @@ test.describe('without JavaScript', () => {
     await expect(page.getByRole('heading', { level: 1 })).toHaveText('Fellyph Cintra');
     await expect(page.locator('noscript .place')).toBeVisible();
     await expect(page.locator('noscript .place')).toHaveText('Meia Praia, Portugal');
-    await expect(page.locator('.content-section__more')).toHaveText(['Visit blog', 'Visit YouTube']);
+    await expect(page.locator('.content-section__more')).toHaveText(['Invite me to speak', 'Visit blog', 'Visit YouTube']);
+    await expect(page.getByText('In Portuguese')).toHaveCount(2);
     await expect(page.getByRole('link', { name: 'WebMCP and the Agentic Web' }))
       .toHaveAttribute('href', 'https://www.meetup.com/rotterdam-wordpress-meetup/events/313203674/');
     await expect(page.locator('.talks-globe__hint')).toBeHidden();
+    await expect(page.getByText('Rotterdam · WordPress meetup · Nov 2026')).toBeVisible();
     await page.getByRole('link', { name: 'View talks' }).click();
     await expect(page.locator('#talks-globe-heading')).toBeInViewport();
   });
@@ -125,7 +127,7 @@ test('all section links still work when the script fails to download', async ({ 
   }
   await expect(page.locator('.talks-globe__fallback a'))
     .toHaveCount(RECENT_TALKS.filter(talk => talk.url).length);
-  await expect(page.locator('.content-section__more')).toHaveCount(2);
+  await expect(page.locator('.content-section__more')).toHaveCount(3);
 });
 
 test('enlarged text keeps the menu and talk controls within the viewport', async ({ page }) => {

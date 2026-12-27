@@ -35,6 +35,24 @@ describe('ContentSection Component', () => {
     act(() => component!.unmount());
   });
 
+  it('marks the Portuguese posts so screen readers switch voice, but not the English date', async () => {
+    let component!: renderer.ReactTestRenderer;
+    await act(async () => {
+      component = renderer.create(
+        <ContentSection
+          title="Posts"
+          moreHref="https://blog.fellyph.com.br/"
+          moreLabel="Visit blog"
+          load={async () => sampleItems}
+          emptyMessage="No posts."
+        />
+      );
+    });
+    expect(component.root.findAllByType('article')[0].props.lang).toBe('pt-BR');
+    expect(component.root.findAllByType('time')[0].props.lang).toBe('en');
+    act(() => component.unmount());
+  });
+
   it('ignores a late response from a previous feed after switching sources', async () => {
     const props = {
       title: 'Posts',

@@ -51,7 +51,7 @@ describe('AsciiHero Component', () => {
     const root = component!.root;
     const video = root.findByType('video');
     const sources = root.findAllByType('source');
-    const canvas = root.findByType('canvas');
+    const canvas = root.findByProps({ className: 'ascii-hero__canvas' });
     const button = root.findByType('button');
 
     expect(video.props.muted).toBe(true);
@@ -81,13 +81,13 @@ describe('AsciiHero Component', () => {
   it('switches the video on end and reuses the same canvas and pause control', () => {
     const component = mountWithVideo(document.createElement('video'));
     const { root } = component;
-    const canvas = root.findByType('canvas');
+    const canvas = root.findByProps({ className: 'ascii-hero__canvas' });
     const button = root.findByType('button');
     for (let i = 0; i < 4; i++) {
       const current = root.findByType('video');
       act(() => current.props.onEnded());
       expect(root.findByType('video')).not.toBe(current);
-      expect(root.findByType('canvas')).toBe(canvas);
+      expect(root.findByProps({ className: 'ascii-hero__canvas' })).toBe(canvas);
       expect(root.findByType('button')).toBe(button);
     }
     act(() => component.unmount());
@@ -266,23 +266,21 @@ describe('AsciiHero Component', () => {
       getImageData: jest.fn((_x: number, _y: number, w: number, h: number) => ({
         data: new Uint8ClampedArray(w * h * 4).fill(180),
       })),
+      createImageData: jest.fn((width: number, height: number) => ({
+        width, height, data: new Uint8ClampedArray(width * height * 4),
+      })),
+      putImageData: jest.fn(),
     } as unknown as CanvasRenderingContext2D;
     const samplerGetContext = jest.fn(() => samplerCtx);
     const mockSamplerCanvas = {
       width: 0,
       height: 0,
+      style: {},
       getContext: samplerGetContext,
-    } as unknown as HTMLCanvasElement;
+    };
 
-    const originalCreateElement = document.createElement.bind(document);
-    jest.spyOn(document, 'createElement').mockImplementation(((
-      tagName: string
-    ) => {
-      if (tagName === 'canvas') {
-        return mockSamplerCanvas;
-      }
-      return originalCreateElement(tagName);
-    }) as typeof document.createElement);
+    // jsdom has no canvas to measure the font with.
+    jest.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(null);
 
     const listeners: Record<string, Array<() => void>> = {};
     const mockVideo = {
@@ -313,9 +311,10 @@ describe('AsciiHero Component', () => {
       getBoundingClientRect: () => ({ width: 400, height: 200 }),
     };
 
-    const createNodeMock = (element: { type: unknown }) => {
+    const createNodeMock = (element: React.ReactElement) => {
       if (element.type === 'div') return mockContainer;
-      if (element.type === 'canvas') return mockCanvas;
+      if (element.props.className === 'ascii-hero__canvas') return mockCanvas;
+      if (element.type === 'canvas') return mockSamplerCanvas;
       if (element.type === 'video') return mockVideo;
       return null;
     };

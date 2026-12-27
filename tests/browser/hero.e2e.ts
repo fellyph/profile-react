@@ -15,7 +15,7 @@ for (const format of ['webm', 'mp4']) {
     await page.goto('/');
 
     const video = page.locator('video');
-    const canvas = page.locator('#ascii-hero canvas');
+    const canvas = page.locator('.ascii-hero__canvas');
     const seen: string[] = [];
     let previous = '';
     for (let i = 0; i <= captions.length; i++) {
@@ -81,6 +81,6 @@ test('reduced motion waits for explicit playback and leaves the globe still', as
   expect(requests).toEqual([]);
   await page.getByRole('button', { name: 'Play ASCII animation' }).click();
   await expect(page.locator('video')).toHaveJSProperty('paused', false);
-  await expect(page.locator('#ascii-hero canvas')).toHaveCSS('opacity', '1');
+  await expect(page.locator('.ascii-hero__canvas')).toHaveCSS('opacity', '1');
   await expect(page.getByRole('button', { name: 'Spin globe' })).toBeVisible();
 });
