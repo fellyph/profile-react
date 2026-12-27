@@ -7,6 +7,7 @@ export class FrameBudget {
   private total = 0;
   private frames = 0;
   private limitFps = false;
+  private ready = false;
   targetCharWidth: number | undefined;
 
   frameRate(target: number) {
@@ -14,6 +15,11 @@ export class FrameBudget {
   }
 
   record(duration: number) {
+    // The first draw also loads fonts and measures glyphs, which never repeats.
+    if (!this.ready) {
+      this.ready = true;
+      return;
+    }
     this.total += duration;
     if (++this.frames < SAMPLE_FRAMES) return;
 

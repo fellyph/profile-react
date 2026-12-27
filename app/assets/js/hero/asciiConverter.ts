@@ -1,4 +1,8 @@
+import type { AsciiCells } from './glyphPicker';
+
 export const ASCII_RAMP = ' .,:;-~=+*oO0#%&@';
+export const ASCII_FONT =
+  '"SFMono-Regular", Consolas, "Liberation Mono", Menlo, Courier, monospace';
 
 export interface CropRect {
   sx: number;
@@ -28,9 +32,10 @@ const DEFAULT_TARGET_CHAR_WIDTH = 5.5;
 const DEFAULT_CHAR_ASPECT_RATIO = 0.6;
 const SATURATION_SCALE = Math.round(1.3 * 256);
 const SHADOW_LIFT = 14;
+// Neighbors this close in every channel share one fillText call.
+const RUN_TOLERANCE = 10;
 const sunsetColors = new Array<string>(32 * 32 * 32);
 const charAdvanceCache = new Map<string, number>();
-const rampLutCache = new Map<string, string[]>();
 
 function sunsetChannel(value: number, average: number): number {
   const saturated = average + (((value - average) * SATURATION_SCALE) >> 8);
@@ -46,17 +51,10 @@ function sunsetColor(r: number, g: number, b: number): string {
   return sunsetColors[key] ??= `rgb(${red},${green},${blue})`;
 }
 
-function getRampLut(ramp: string): string[] {
-  let lut = rampLutCache.get(ramp);
-  if (!lut) {
-    lut = Array.from({ length: 256 }, (_, value) => {
-      const level = clamp((value / 255 - 0.5) * 1.18 + 0.5, 0, 1);
-      const luminance = Math.round(level * 255);
-      return ramp[Math.min(ramp.length - 1, Math.floor((luminance / 255) * ramp.length))];
-    });
-    rampLutCache.set(ramp, lut);
-  }
-  return lut;
+function similarColor(colors: Uint8ClampedArray, a: number, b: number): boolean {
+  return Math.abs(colors[a * 4] - colors[b * 4]) < RUN_TOLERANCE &&
+    Math.abs(colors[a * 4 + 1] - colors[b * 4 + 1]) < RUN_TOLERANCE &&
+    Math.abs(colors[a * 4 + 2] - colors[b * 4 + 2]) < RUN_TOLERANCE;
 }
 
 export function clamp(value: number, min: number, max: number): number {
@@ -142,24 +140,17 @@ export function computeCameraCrop(
   return { sx, sy: clamp(sy, 0, videoHeight - sh), sw, sh };
 }
 
-export function renderPixelsToAsciiCanvas(
+export function renderAsciiCanvas(
   ctx: CanvasRenderingContext2D,
-  pixels: Uint8ClampedArray,
+  { chars, glyphs, colors }: AsciiCells,
   grid: AsciiGrid,
   canvasWidth: number,
-  canvasHeight: number,
-  ramp: string = ASCII_RAMP
+  canvasHeight: number
 ): void {
   ctx.fillStyle = '#000000';
   ctx.fillRect(0, 0, canvasWidth, canvasHeight);
 
-  if (!ramp.length) {
-    return;
-  }
-
-  const lut = getRampLut(ramp);
-
-  const font = `600 ${grid.fontSize}px "SFMono-Regular", Consolas, "Liberation Mono", Menlo, Courier, monospace`;
+  const font = `600 ${grid.fontSize}px ${ASCII_FONT}`;
   ctx.font = font;
   ctx.textBaseline = 'top';
   ctx.textAlign = 'left';
@@ -197,20 +188,22 @@ export function renderPixelsToAsciiCanvas(
   try {
     for (let row = 0; row < rows; row++) {
       const y = row * cellHeight;
-      let idx = row * cols * 4;
+      let cell = row * cols;
       let runStart = 0;
+      let runCell = 0;
       let runColor = '';
       let run = '';
 
-      for (let col = 0; col <= cols; col++, idx += 4) {
-        let char = ' ';
+      for (let col = 0; col <= cols; col++, cell++) {
+        let glyph = 0;
         let color = '';
         if (col < cols) {
-          const r = pixels[idx];
-          const g = pixels[idx + 1];
-          const b = pixels[idx + 2];
-          char = lut[(54 * r + 183 * g + 19 * b) >> 8];
-          if (char !== ' ') color = sunsetColor(r, g, b);
+          glyph = glyphs[cell];
+          if (glyph) {
+            color = runColor && similarColor(colors, runCell, cell)
+              ? runColor
+              : sunsetColor(colors[cell * 4], colors[cell * 4 + 1], colors[cell * 4 + 2]);
+          }
         }
         if (color !== runColor) {
           if (run) {
@@ -221,10 +214,11 @@ export function renderPixelsToAsciiCanvas(
             ctx.fillText(run, runStart * xStep, y);
           }
           runStart = col;
+          runCell = cell;
           runColor = color;
           run = '';
         }
-        if (color) run += char;
+        if (color) run += chars[glyph];
       }
     }
   } finally {

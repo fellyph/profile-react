@@ -9,6 +9,7 @@
     "test:build": "node --test tests/build.test.cjs",
     "test:lighthouse": "node tests/lighthouse.mjs",
     "test:e2e": "playwright test",
+    "poster": "node tests/poster.mjs",
     "test:ci": "npm run typecheck && npm run test:unit && npm run build && npm run test:build && npm run test:e2e",
     "typecheck": "tsc --noEmit",
     "start": "webpack serve --mode development",
