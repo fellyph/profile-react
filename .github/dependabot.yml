@@ -5,6 +5,9 @@ updates:
     schedule:
       interval: weekly
     groups:
+      security:
+        applies-to: security-updates
+        patterns: ['*']
       # Majors stay in separate PRs because each one needs its own review.
       minor-and-patch:
         update-types: [minor, patch]
