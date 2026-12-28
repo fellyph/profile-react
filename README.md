@@ -35,7 +35,7 @@ The browser tests serve `build/` on `127.0.0.1:4173`. They use local feed respon
 Jest checks calendar dates in Tokyo and the profile browser tests use Los Angeles.
 
 - Jest requires 90% coverage of statements, lines and functions, plus 80% of branches.
-- The production checks allow 80 KiB of gzipped JavaScript and CSS combined, 110 KiB for the poster and 250,000 bytes per clip. The starting sizes are about 66 KiB, 85 KiB and at most 233,000 bytes respectively.
+- The production checks allow 96 KiB of gzipped JavaScript and CSS combined, 110 KiB for the poster and 250,000 bytes per clip. The sizes with React 19 are about 92 KiB, 85 KiB and at most 233,000 bytes respectively.
 - Playwright exercises both video formats, motion preferences, keyboard navigation, the talks globe, feed failures, and offline and JavaScript-free fallbacks. Axe checks narrow and desktop screens. Separate tests exercise enlarged text, deep links, browser history and delayed feeds.
 
 On failure, download the `browser-failures` artifact from GitHub Actions within seven days.

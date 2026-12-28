@@ -19,11 +19,11 @@ test('the installed app has correctly sized PNG icons, including 192px and 512px
   }
 });
 
-test('compressed JavaScript and CSS stay within 80 KiB combined', () => {
+test('compressed JavaScript and CSS stay within 96 KiB combined', () => {
   const scriptsAndStyles = files.filter(path => /\.(js|css)$/.test(path));
   const bytes = scriptsAndStyles.reduce((total, path) =>
     total + gzipSync(readFileSync('build/' + path)).length, 0);
-  assert.ok(bytes <= 80 * 1024, 'Compressed scripts and styles total ' + bytes + ' bytes');
+  assert.ok(bytes <= 96 * 1024, 'Compressed scripts and styles total ' + bytes + ' bytes');
 });
 
 test('the static poster stays under 110 KiB and each clip under 250,000 bytes', () => {

@@ -6,6 +6,10 @@ const App = () => (
   <>{sections['talks-globe']}{sections['blog-posts']}{sections['youtube-videos']}</>
 );
 
+// React 19 logs this on every render with the test renderer.
+const loggedErrors = (spy: jest.SpyInstance) =>
+  spy.mock.calls.filter(([message]) => !/^react-test-renderer is deprecated/.test(message));
+
 describe('Profile sections', () => {
   const originalFetch = global.fetch;
 
@@ -183,7 +187,7 @@ describe('Profile sections', () => {
     const cardLinks = component!.root.findAllByProps({ className: 'card-link' });
     expect(cardLinks).toHaveLength(1);
     expect(cardLinks[0].props.href).toBe('https://blog.fellyph.com.br/post-one/');
-    expect(consoleError).toHaveBeenCalledTimes(1);
+    expect(loggedErrors(consoleError)).toHaveLength(1);
   });
 
   it('aborts in-flight requests on unmount without logging errors', async () => {
@@ -221,6 +225,6 @@ describe('Profile sections', () => {
 
     expect(signals).toHaveLength(2);
     expect(signals.every((s) => s.aborted)).toBe(true);
-    expect(consoleError).not.toHaveBeenCalled();
+    expect(loggedErrors(consoleError)).toEqual([]);
   });
 });

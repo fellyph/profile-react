@@ -311,7 +311,7 @@ describe('AsciiHero Component', () => {
       getBoundingClientRect: () => ({ width: 400, height: 200 }),
     };
 
-    const createNodeMock = (element: React.ReactElement) => {
+    const createNodeMock = (element: React.ReactElement<{ className?: string }>) => {
       if (element.type === 'div') return mockContainer;
       if (element.props.className === 'ascii-hero__canvas') return mockCanvas;
       if (element.type === 'canvas') return mockSamplerCanvas;
