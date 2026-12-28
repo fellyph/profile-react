@@ -1,14 +1,15 @@
-export type FeedItemKind = 'blog' | 'youtube';
+export interface Thumbnail {
+  url: string;
+  alt: string;
+  srcSet?: string;
+}
 
 export interface FeedItem {
   id: string;
-  kind: FeedItemKind;
   title: string;
   url: string;
   publishedAt: string;
-  thumbnailUrl?: string;
-  thumbnailAlt: string;
-  thumbnailSrcSet?: string;
+  thumbnail?: Thumbnail;
   excerpt?: string;
 }
 
@@ -19,7 +20,7 @@ export const WORDPRESS_POSTS_URL =
 // The production Worker reads this public feed without a cross-origin browser request.
 export const BLOG_POSTS_URL = process.env.NODE_ENV === 'production' ? '/blog-posts' : WORDPRESS_POSTS_URL;
 
-export const YOUTUBE_CHANNEL_ID = 'UCPaufJocHYVHj44iwXG95PA';
+const YOUTUBE_CHANNEL_ID = 'UCPaufJocHYVHj44iwXG95PA';
 export const YOUTUBE_CHANNEL_URL = 'https://www.youtube.com/@FellyphCintra';
 export const BLOG_HOME_URL = 'https://blog.fellyph.com.br/';
 
@@ -38,12 +39,9 @@ export function htmlToPlainText(html: unknown): string {
     return '';
   }
 
-  let text = html;
-  if (/[<&]/.test(html)) {
-    text = typeof DOMParser !== 'undefined'
-      ? new DOMParser().parseFromString(html, 'text/html').body.textContent ?? ''
-      : html.replace(/<[^>]*>/g, ' ');
-  }
+  const text = /[<&]/.test(html)
+    ? new DOMParser().parseFromString(html, 'text/html').body.textContent
+    : html;
   return text.replace(/\s+/g, ' ').trim();
 }
 
@@ -82,29 +80,34 @@ function thumbnailSource(size: unknown) {
   return [webp, source_url].find((url): url is string => isSafeHttpUrl(url) && !/[\s,]/.test(url));
 }
 
-function featuredImage(post: Record<string, unknown>) {
+function featuredImage(post: Record<string, unknown>, title: string): Thumbnail | undefined {
   const images = record(post._embedded)['wp:featuredmedia'];
   const media = record(Array.isArray(images) ? images[0] : undefined);
   const details = record(media.media_details);
   const sizes = record(details.sizes);
+  const url = [
+    thumbnailSource(sizes.medium_large),
+    thumbnailSource(sizes.medium),
+    media.source_url,
+  ].find(isSafeHttpUrl);
+  if (!url) return undefined;
+
   const candidates = new Map<number, string>();
   // Use proportional WordPress sizes, skipping cropped thumbnails and invalid descriptors.
   for (const size of [sizes.medium, sizes.medium_large, sizes.large, sizes.full]) {
     const { width } = record(size);
     if (typeof width !== 'number' || !Number.isSafeInteger(width) || width <= 0) continue;
-    const url = thumbnailSource(size);
-    if (url) candidates.set(width, url);
+    const source = thumbnailSource(size);
+    if (source) candidates.set(width, source);
   }
+  const alt = htmlToPlainText(media.alt_text);
   return {
-    thumbnailUrl: [
-      thumbnailSource(sizes.medium_large),
-      thumbnailSource(sizes.medium),
-      media.source_url,
-    ].find(isSafeHttpUrl),
-    thumbnailSrcSet: candidates.size > 1
-      ? Array.from(candidates, ([width, url]) => `${url} ${width}w`).join(', ')
+    url,
+    // The title already sits beside the image.
+    alt: alt === title ? '' : alt,
+    srcSet: candidates.size > 1
+      ? Array.from(candidates, ([width, source]) => `${source} ${width}w`).join(', ')
       : undefined,
-    thumbnailAlt: htmlToPlainText(media.alt_text),
   };
 }
 
@@ -134,15 +137,12 @@ export async function fetchBlogPosts(
     const title = htmlToPlainText(record(post.title).rendered);
     if (!title) continue;
 
-    const image = featuredImage(post);
     items.push({
       id: `blog-${post.id}`,
-      kind: 'blog',
       title,
       url: post.link,
       publishedAt: typeof post.date === 'string' ? post.date : '',
-      ...image,
-      thumbnailAlt: image.thumbnailAlt === title ? '' : image.thumbnailAlt,
+      thumbnail: featuredImage(post, title),
       excerpt: htmlToPlainText(record(post.excerpt).rendered) || undefined,
     });
   }
@@ -173,12 +173,10 @@ export async function fetchYouTubeVideos(
 
     items.push({
       id: typeof entry.guid === 'string' && entry.guid ? entry.guid : entry.link,
-      kind: 'youtube',
       title,
       url: entry.link,
       publishedAt: typeof entry.pubDate === 'string' ? entry.pubDate : '',
-      thumbnailUrl: isSafeHttpUrl(entry.thumbnail) ? entry.thumbnail : undefined,
-      thumbnailAlt: '',
+      thumbnail: isSafeHttpUrl(entry.thumbnail) ? { url: entry.thumbnail, alt: '' } : undefined,
     });
   }
   return items;

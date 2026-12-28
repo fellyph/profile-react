@@ -12,7 +12,7 @@ export interface TalkPin {
   url?: string;
 }
 
-export const RECENT_TALKS: TalkPin[] = [
+export const RECENT_TALKS: readonly TalkPin[] = [
   {
     id: 'wordcamp-athens-2026',
     event: 'WordCamp Athens',

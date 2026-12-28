@@ -1,11 +1,9 @@
-/// <reference types="webmcp-types" />
 import schema from '../../../agents/schema.json';
 import { searchTalks } from '../../../agents/functions/_search';
 import { RECENT_TALKS } from './globe/talksData';
 
 export function registerTalkSearch() {
-  const legacy = navigator as Navigator & { modelContext?: WebMCP.ModelContext };
-  const context = document.modelContext ?? legacy.modelContext;
+  const context = document.modelContext ?? navigator.modelContext;
   if (!context?.registerTool) return;
 
   const controller = new AbortController();

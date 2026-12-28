@@ -2,10 +2,10 @@
 import { createServer } from 'node:http';
 import httpServer from 'http-server';
 import { readFileSync } from 'node:fs';
-import * as blog from '../build/functions/blog-posts.mjs';
-import * as profile from '../build/functions/profile.mjs';
-import * as mcp from '../build/functions/mcp.mjs';
-import * as a2a from '../build/functions/a2a.mjs';
+import * as blog from '../build/functions/blog-posts.ts';
+import * as profile from '../build/functions/profile.ts';
+import * as mcp from '../build/functions/mcp.ts';
+import * as a2a from '../build/functions/a2a.ts';
 
 const routes = new Map([['/blog-posts', blog], ['/profile', profile], ['/mcp', mcp], ['/a2a', a2a]]);
 for (const rule of readFileSync('build/_redirects', 'utf8').trim().split('\n')) {

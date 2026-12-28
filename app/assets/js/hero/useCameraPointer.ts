@@ -1,6 +1,6 @@
 import { type PointerEvent, useCallback, useRef, useState } from 'react';
 import { clamp } from './asciiConverter';
-import { type Camera, cameraView, dragCamera, steerCamera } from './heroCamera';
+import { type Camera, type CameraView, cameraView, dragCamera, steerCamera } from './heroCamera';
 
 // Sideways travel that tells a drag from a tap or the start of a page scroll.
 const DRAG_SLOP = 8;
@@ -11,7 +11,7 @@ interface Drag {
   pointerId: number;
   lastX: number;
   lastY: number;
-  view: { x: number; y: number; pan: number } | null;
+  view: CameraView | null;
 }
 
 /** Steers the camera with the mouse position, or with a finger or pen drag. */

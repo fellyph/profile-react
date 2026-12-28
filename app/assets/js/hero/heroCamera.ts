@@ -4,14 +4,17 @@ export const ORBIT_SECONDS = 12;
 const POINTER_HOLD_SECONDS = 1.5;
 const FOCAL_LENGTH = 1.6; // In half-frame widths, about a 64 degree horizontal view.
 
-export interface Camera {
-  elapsed: number;
-  pointer: { x: number; y: number; pan: number; remaining: number } | null;
-  steering: number;
+export interface CameraView {
   x: number;
   y: number;
   // Extra sideways travel that only a drag uses.
   pan: number;
+}
+
+export interface Camera extends CameraView {
+  elapsed: number;
+  pointer: (CameraView & { remaining: number }) | null;
+  steering: number;
 }
 
 export function createCamera(): Camera {
@@ -28,11 +31,7 @@ export function steerCamera(camera: Camera, x: number, y: number) {
 }
 
 /** Moves the view with a finger. A held view waits for release before it drifts again. */
-export function dragCamera(
-  camera: Camera,
-  { x, y, pan }: { x: number; y: number; pan: number },
-  held: boolean
-) {
+export function dragCamera(camera: Camera, { x, y, pan }: CameraView, held: boolean) {
   camera.pointer = { x, y, pan, remaining: held ? Infinity : POINTER_HOLD_SECONDS };
 }
 

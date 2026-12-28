@@ -63,5 +63,6 @@ emit('.well-known/agent-card.json', {
 
 // Spacefast serves static files first. Force just the two homepage URLs through the Worker.
 emit('_redirects', '/ /profile 200!\n/index.html /profile 200!\n');
-cpSync('agents/functions', 'build/functions', { recursive: true });
+cpSync('agents/functions', 'build/functions', { recursive: true, filter: path => !path.endsWith('.d.json.ts') });
+// Describe any change to this data in functions/_data.d.json.ts.
 emit('functions/_data.json', { blogPostsUrl: WORDPRESS_POSTS_URL, html, markdown, canonical, origin, contentSignal, serverInfo, capabilities, tools, talks });

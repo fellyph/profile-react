@@ -17,7 +17,10 @@ Object.defineProperty(window, 'matchMedia', {
 
 // jsdom has no layout. Report every observed element as fully visible.
 globalThis.IntersectionObserver = class {
-  constructor(private readonly callback: IntersectionObserverCallback) {}
+  private readonly callback: IntersectionObserverCallback;
+  constructor(callback: IntersectionObserverCallback) {
+    this.callback = callback;
+  }
   observe() {
     const entry = { isIntersecting: true, intersectionRatio: 1 } as IntersectionObserverEntry;
     this.callback([entry], this as unknown as IntersectionObserver);
