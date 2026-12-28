@@ -26,12 +26,12 @@ test('compressed JavaScript and CSS stay within 96 KiB combined', () => {
   assert.ok(bytes <= 96 * 1024, 'Compressed scripts and styles total ' + bytes + ' bytes');
 });
 
-test('the static poster stays under 110 KiB and each clip under 250,000 bytes', () => {
+test('the static poster stays under 80 KiB, AV1 clips under 125,000 bytes and the others under 250,000', () => {
   const posters = files.filter(path => path.endsWith('.webp'));
   assert.ok(posters.length > 0, 'Missing WebP poster');
   for (const path of files.filter(path => /\.(webp|webm|mp4)$/.test(path))) {
     const bytes = statSync('build/' + path).size;
-    const limit = path.endsWith('.webp') ? 110 * 1024 : 250000;
+    const limit = path.endsWith('.webp') ? 80 * 1024 : path.includes('-av1-') ? 125000 : 250000;
     assert.ok(bytes > 0 && bytes <= limit, path + ' is ' + bytes + ' bytes, limit ' + limit);
   }
 });

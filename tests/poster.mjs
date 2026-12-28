@@ -1,6 +1,8 @@
 // Renders the static hero poster and the share card from an existing build.
-// Run it after the ASCII renderer changes.
-import { writeFileSync } from 'node:fs';
+// Run it after the ASCII renderer changes. It needs cwebp from libwebp, which
+// compresses the same pixels about 15% more than Chrome.
+import { execFileSync } from 'node:child_process';
+import { statSync } from 'node:fs';
 import puppeteer from 'puppeteer-core';
 import { server } from './serve.mjs';
 
@@ -14,9 +16,11 @@ try {
   await page.emulateMediaFeatures([{ name: 'prefers-reduced-motion', value: 'reduce' }]);
   await page.evaluateOnNewDocument(() => { Math.random = () => 0.99; });
   await page.goto('http://127.0.0.1:4173/');
-  await page.click('.ascii-hero__toggle');
+  // The Next button shares this class but only shows on touch and narrow screens.
+  const toggle = '.ascii-hero__toggle:not(.ascii-hero__next)';
+  await page.click(toggle);
   await page.waitForFunction(() => document.querySelector('video').currentTime > 3);
-  await page.click('.ascii-hero__toggle');
+  await page.click(toggle);
   // Capture the scene alone. The page adds its gradients and controls over the poster.
   const posterStyle = await page.addStyleTag({ content: `
     .intro, .place, .ascii-hero__toggle { visibility: hidden; }
@@ -33,7 +37,7 @@ try {
   });
   if (!covered) throw new Error('Something covers the scene, so the poster would be wrong');
   const png = await (await page.$('.landscape')).screenshot({ encoding: 'base64' });
-  const webp = await page.evaluate(async source => {
+  const reduced = await page.evaluate(async source => {
     const image = new Image();
     image.src = 'data:image/png;base64,' + source;
     await image.decode();
@@ -48,11 +52,12 @@ try {
     pixels.data.forEach((value, i) => { pixels.data[i] = Math.round(value / 32) * 32; });
     for (let i = 3; i < pixels.data.length; i += 4) pixels.data[i] = 255;
     ctx.putImageData(pixels, 0, 0);
-    return canvas.toDataURL('image/webp', 1).split(',')[1];
+    return canvas.toDataURL('image/png').split(',')[1];
   }, png);
-  const bytes = Buffer.from(webp, 'base64');
-  writeFileSync(poster, bytes);
-  console.log(`${poster}: ${bytes.length} bytes`);
+  execFileSync('cwebp', ['-quiet', '-lossless', '-z', '9', '-o', poster, '--', '-'], {
+    input: Buffer.from(reduced, 'base64'),
+  });
+  console.log(`${poster}: ${statSync(poster).size} bytes`);
 
   // The share card frames the same paused scene, with the glow, beside the name.
   await posterStyle.evaluate(style => style.remove());

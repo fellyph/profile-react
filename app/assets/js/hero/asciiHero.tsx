@@ -195,6 +195,7 @@ export default function AsciiHero() {
             if (event.target === event.currentTarget) advanceScene(true);
           }}
         >
+          <source src={scene.av1} type={'video/mp4; codecs="av01.0.01M.08"'} />
           <source src={scene.webm} type="video/webm" />
           <source src={scene.mp4} type="video/mp4" onError={() => advanceScene(true)} />
         </video>

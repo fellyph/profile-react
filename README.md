@@ -35,8 +35,8 @@ The browser tests serve `build/` on `127.0.0.1:4173`. They use local feed respon
 Jest checks calendar dates in Tokyo and the profile browser tests use Los Angeles.
 
 - Jest requires 90% coverage of statements, lines and functions, plus 80% of branches.
-- The production checks allow 96 KiB of gzipped JavaScript and CSS combined, 110 KiB for the poster and 250,000 bytes per clip. The sizes with React 19 are about 92 KiB, 85 KiB and at most 233,000 bytes respectively.
-- Playwright exercises both video formats, motion preferences, keyboard navigation, the talks globe, feed failures, and offline and JavaScript-free fallbacks. Axe checks narrow and desktop screens. Separate tests exercise enlarged text, deep links, browser history and delayed feeds.
+- The production checks allow 96 KiB of gzipped JavaScript and CSS combined, 80 KiB for the poster, 125,000 bytes per AV1 clip and 250,000 bytes per fallback clip. The sizes with React 19 are about 92 KiB, 66 KiB, at most 99,000 and at most 233,000 bytes respectively.
+- Playwright exercises the three video formats, motion preferences, keyboard navigation, the talks globe, feed failures, and offline and JavaScript-free fallbacks. Axe checks narrow and desktop screens. Separate tests exercise enlarged text, deep links, browser history and delayed feeds.
 
 On failure, download the `browser-failures` artifact from GitHub Actions within seven days.
 Open a recorded trace with `npx playwright show-trace path/to/trace.zip`.
@@ -60,7 +60,7 @@ The 0–100 score measures Lighthouse performance. CI fails when a median exceed
 - The hero targets 20 fps. The first draw doesn't count because it also measures the font. After 12 draws averaging more than 8 ms it caps playback rendering at 12 fps. Above 16 ms it also widens the ASCII cells. Both settings recover as drawing gets faster.
 - The hero camera follows a 12-second loop across scenes. Moving the mouse steers the view until the pointer leaves or rests for 1.5 seconds. On touch screens, dragging sideways moves the scene with the finger and the view holds for 1.5 seconds after release. Vertical swipes still scroll the page. Pause freezes both the clip and the camera. Reduced motion keeps the camera still even if the visitor presses Play.
 - Touch screens and windows up to 800 px wide also show a Next button, which sweeps to the next beach. A short hint about dragging goes away after the first drag.
-- Keep silent WebM and MP4 versions in `app/assets/video/`. The Meia Praia poster appears during initial loading, when all clips fail or when a visitor prefers reduced motion. After changing the renderer, run `npm run build` and `npm run poster`, then build again. The script also redraws `app/assets/images/social-preview.jpg`.
+- Keep silent AV1, VP9 (WebM) and H.264 (MP4) versions in `app/assets/video/`. Browsers play the first one they support. Create the AV1 file with `ffmpeg -i clip.mp4 -an -c:v libsvtav1 -preset 2 -crf 45 -g 240 -pix_fmt yuv420p -movflags +faststart clip-av1.mp4`. The Meia Praia poster appears during initial loading, when all clips fail or when a visitor prefers reduced motion. After changing the renderer, install `cwebp` (libwebp), run `npm run build` and `npm run poster`, then build again. The script also redraws `app/assets/images/social-preview.jpg`.
 
 ## Check the production build
 
