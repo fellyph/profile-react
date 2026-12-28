@@ -19,7 +19,7 @@ export interface AsciiGrid {
   fontSize: number;
 }
 
-export interface GridOptions {
+interface GridOptions {
   minCols?: number;
   maxCols?: number;
   targetCharWidth?: number;
@@ -165,35 +165,17 @@ export function renderAsciiCanvas(
   ctx.textBaseline = 'top';
   ctx.textAlign = 'left';
 
-  const canScale =
-    typeof ctx.measureText === 'function' &&
-    typeof ctx.save === 'function' &&
-    typeof ctx.scale === 'function' &&
-    typeof ctx.restore === 'function';
-
-  let charAdvance = 0;
-  if (canScale) {
-    const cachedAdvance = charAdvanceCache.get(font);
-    if (cachedAdvance !== undefined) {
-      charAdvance = cachedAdvance;
-    } else {
-      const measured = ctx.measureText('M').width;
-      if (Number.isFinite(measured) && measured > 0) {
-        charAdvance = measured;
-        charAdvanceCache.set(font, measured);
-      }
-    }
+  let charAdvance = charAdvanceCache.get(font);
+  if (charAdvance === undefined) {
+    charAdvance = ctx.measureText('M').width;
+    charAdvanceCache.set(font, charAdvance);
   }
 
   let lastColor = '';
   const { cols, rows, cellWidth, cellHeight } = grid;
-  const useHorizontalScale = canScale && charAdvance > 0;
-  const xStep = useHorizontalScale ? charAdvance : cellWidth;
 
-  if (useHorizontalScale) {
-    ctx.save();
-    ctx.scale(cellWidth / charAdvance, 1);
-  }
+  ctx.save();
+  ctx.scale(cellWidth / charAdvance, 1);
 
   try {
     for (let row = 0; row < rows; row++) {
@@ -221,7 +203,7 @@ export function renderAsciiCanvas(
               ctx.fillStyle = runColor;
               lastColor = runColor;
             }
-            ctx.fillText(run, runStart * xStep, y);
+            ctx.fillText(run, runStart * charAdvance, y);
           }
           runStart = col;
           runCell = cell;
@@ -232,8 +214,6 @@ export function renderAsciiCanvas(
       }
     }
   } finally {
-    if (useHorizontalScale) {
-      ctx.restore();
-    }
+    ctx.restore();
   }
 }

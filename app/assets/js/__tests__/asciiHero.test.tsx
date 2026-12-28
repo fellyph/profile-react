@@ -258,6 +258,10 @@ describe('AsciiHero Component', () => {
       setTransform: jest.fn(),
       fillRect: jest.fn(),
       fillText: jest.fn(),
+      measureText: () => ({ width: 5 }),
+      save: jest.fn(),
+      scale: jest.fn(),
+      restore: jest.fn(),
     } as unknown as CanvasRenderingContext2D;
     const displayGetContext = jest.fn(() => displayCtx);
 

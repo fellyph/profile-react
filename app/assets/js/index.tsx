@@ -20,14 +20,14 @@ if (initialHeading?.matches('.content-feeds h2')) {
   mountSections();
 }
 
-const menu = Array.from(document.querySelectorAll<HTMLAnchorElement>('.sections a'), link => ({
-  link,
-  target: document.getElementById(link.hash.slice(1))!,
-}));
+const menu = [...document.querySelectorAll<HTMLAnchorElement>('.sections a')].flatMap(link => {
+  const target = document.getElementById(link.hash.slice(1));
+  return target ? [{ link, target }] : [];
+});
 let active: HTMLAnchorElement | undefined;
 
 function updateCurrentSection() {
-  let current = menu[0].link;
+  let current: HTMLAnchorElement | undefined = menu[0]?.link;
   for (const { link, target } of menu) {
     const top = target.getBoundingClientRect().top;
     // A short final section may never reach the top of the viewport.
@@ -39,7 +39,7 @@ function updateCurrentSection() {
   }
   if (current === active) return;
   active?.removeAttribute('aria-current');
-  current.setAttribute('aria-current', 'location');
+  current?.setAttribute('aria-current', 'location');
   active = current;
 }
 

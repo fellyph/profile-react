@@ -1,17 +1,15 @@
 import renderer, { act } from 'react-test-renderer';
 import ContentSection from '../feeds/contentSection';
-import { FeedItem } from '../feeds/feedClients';
+import type { FeedItem } from '../feeds/feedClients';
 
 describe('ContentSection Component', () => {
   const sampleItems: FeedItem[] = [
     {
       id: 'blog-1',
-      kind: 'blog',
       title: 'Modern CSS Nesting',
       url: 'https://blog.fellyph.com.br/css-nesting/',
       publishedAt: '2026-12-09T16:49:00',
-      thumbnailUrl: 'https://blog.fellyph.com.br/thumb.webp',
-      thumbnailAlt: 'CSS Nesting diagram',
+      thumbnail: { url: 'https://blog.fellyph.com.br/thumb.webp', alt: 'CSS Nesting diagram' },
       excerpt: 'How native CSS replaces Sass variables and nesting.',
     },
   ];

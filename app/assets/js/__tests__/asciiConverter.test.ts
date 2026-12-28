@@ -197,6 +197,10 @@ describe('asciiConverter utilities', () => {
         textAlign: '',
         fillRect,
         fillText,
+        measureText: () => ({ width: 10 }),
+        save: jest.fn(),
+        scale: jest.fn(),
+        restore: jest.fn(),
       } as unknown as CanvasRenderingContext2D;
 
       const pixels = cells(
@@ -229,6 +233,10 @@ describe('asciiConverter utilities', () => {
         fillText: jest.fn((text: string, x: number, y: number) => {
           drawnRuns.push({ text, x, y, fillStyle: String(mockCtx.fillStyle) });
         }),
+        measureText: () => ({ width: 10 }),
+        save: jest.fn(),
+        scale: jest.fn(),
+        restore: jest.fn(),
       } as unknown as CanvasRenderingContext2D;
 
       const pixels = cells(
@@ -265,7 +273,7 @@ describe('asciiConverter utilities', () => {
       }
     });
 
-    it('aligns batched runs with horizontal scaling when canvas measurement and transform APIs exist', () => {
+    it('aligns batched runs with horizontal scaling', () => {
       const save = jest.fn();
       const scale = jest.fn();
       const restore = jest.fn();

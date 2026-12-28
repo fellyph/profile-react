@@ -16,7 +16,7 @@ const DRAG_SPEED = 0.008;
 
 /** Turns and draws the globe while it's on screen. */
 export class GlobeAnimator {
-  private readonly talks: TalkPin[];
+  private readonly talks: readonly TalkPin[];
   private camera: GlobeCamera;
   private target: GlobeCamera | null = null;
   private pins: ProjectedPin[] = [];
@@ -31,7 +31,7 @@ export class GlobeAnimator {
   private frameId: number | null = null;
   private pulsePhase = 0;
 
-  constructor(talks: TalkPin[]) {
+  constructor(talks: readonly TalkPin[]) {
     this.talks = talks;
     this.selectedId = talks[0]?.id ?? null;
     this.camera = talks[0]

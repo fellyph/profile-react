@@ -29,7 +29,7 @@ function formatCoords(lat: number, lng: number): string {
   return `${Math.abs(lat).toFixed(1)}°${latDir}, ${Math.abs(lng).toFixed(1)}°${lngDir}`;
 }
 
-export default function AsciiTalksGlobe({ talks = RECENT_TALKS }: { talks?: TalkPin[] }) {
+export default function AsciiTalksGlobe({ talks = RECENT_TALKS }: { talks?: readonly TalkPin[] }) {
   const animator = useMemo(() => new GlobeAnimator(talks), [talks]);
   const [selectedId, setSelectedId] = useState(talks[0]?.id);
   const [isOverPin, setIsOverPin] = useState(false);

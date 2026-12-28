@@ -1,4 +1,4 @@
-import { TalkPin } from './talksData';
+import type { TalkPin } from './talksData';
 import { MASK_HEIGHT, MASK_WIDTH, getWorldLandMask } from './worldLandMask';
 
 export interface GlobeCamera {
@@ -14,7 +14,7 @@ export interface ProjectedPin {
   visible: boolean;
 }
 
-export interface GlobeRenderOptions {
+interface GlobeRenderOptions {
   selectedId: string | null;
   hoveredId: string | null;
   pulsePhase: number;
@@ -90,15 +90,6 @@ export function projectPinToScreen(
     depthZ: z2,
     visible: z2 > 0.08,
   };
-}
-
-export function projectAllPins(
-  talks: readonly TalkPin[],
-  camera: GlobeCamera,
-  width: number,
-  height: number
-): ProjectedPin[] {
-  return talks.map((talk) => projectPinToScreen(talk, camera, width, height));
 }
 
 export function renderAsciiGlobe(
@@ -220,7 +211,7 @@ export function renderAsciiGlobe(
     }
   }
 
-  const projected = projectAllPins(talks, camera, width, height);
+  const projected = talks.map((talk) => projectPinToScreen(talk, camera, width, height));
   const sortedPins = [...projected].sort((a, b) => a.depthZ - b.depthZ);
 
   for (const pin of sortedPins) {
@@ -232,38 +223,33 @@ export function renderAsciiGlobe(
     const isHovered = pin.talk.id === options.hoveredId;
     const pulse = 0.5 + 0.5 * Math.sin(options.pulsePhase);
 
-    if (typeof ctx.beginPath === 'function' && typeof ctx.arc === 'function') {
-      if (isSelected || isHovered) {
-        const ringRadius = isSelected ? 9 + pulse * 5 : 9;
-        ctx.beginPath();
-        ctx.arc(pin.screenX, pin.screenY, ringRadius, 0, Math.PI * 2);
-        ctx.strokeStyle = isSelected
-          ? `rgba(255, 170, 0, ${0.95 - pulse * 0.45})`
-          : BONE;
-        ctx.lineWidth = isSelected ? 2 : 1.5;
-        ctx.stroke();
-      }
-
+    if (isSelected || isHovered) {
+      const ringRadius = isSelected ? 9 + pulse * 5 : 9;
       ctx.beginPath();
-      ctx.arc(pin.screenX, pin.screenY, isSelected ? 5.5 : 4, 0, Math.PI * 2);
-      ctx.fillStyle = isSelected || isHovered ? BONE : '#ffaa00';
-      ctx.fill();
-
-      ctx.beginPath();
-      ctx.arc(pin.screenX, pin.screenY, isSelected ? 2 : 1.5, 0, Math.PI * 2);
-      ctx.fillStyle = INK;
-      ctx.fill();
+      ctx.arc(pin.screenX, pin.screenY, ringRadius, 0, Math.PI * 2);
+      ctx.strokeStyle = isSelected
+        ? `rgba(255, 170, 0, ${0.95 - pulse * 0.45})`
+        : BONE;
+      ctx.lineWidth = isSelected ? 2 : 1.5;
+      ctx.stroke();
     }
+
+    ctx.beginPath();
+    ctx.arc(pin.screenX, pin.screenY, isSelected ? 5.5 : 4, 0, Math.PI * 2);
+    ctx.fillStyle = isSelected || isHovered ? BONE : '#ffaa00';
+    ctx.fill();
+
+    ctx.beginPath();
+    ctx.arc(pin.screenX, pin.screenY, isSelected ? 2 : 1.5, 0, Math.PI * 2);
+    ctx.fillStyle = INK;
+    ctx.fill();
 
     if (isSelected || isHovered) {
       const label = pin.talk.city;
       ctx.font = `600 11px ${FONT_FAMILY}`;
       ctx.textBaseline = 'middle';
       ctx.textAlign = 'left';
-      const textWidth =
-        typeof ctx.measureText === 'function'
-          ? ctx.measureText(label).width
-          : label.length * 7;
+      const textWidth = ctx.measureText(label).width;
       const pillPadX = 6;
       const pillH = 20;
       const pillW = textWidth + pillPadX * 2;
@@ -273,11 +259,9 @@ export function renderAsciiGlobe(
 
       ctx.fillStyle = INK;
       ctx.fillRect(pillX, pillY, pillW, pillH);
-      if (typeof ctx.strokeRect === 'function') {
-        ctx.strokeStyle = isSelected ? GREEN : BONE;
-        ctx.lineWidth = 1;
-        ctx.strokeRect(pillX, pillY, pillW, pillH);
-      }
+      ctx.strokeStyle = isSelected ? GREEN : BONE;
+      ctx.lineWidth = 1;
+      ctx.strokeRect(pillX, pillY, pillW, pillH);
       ctx.fillStyle = isSelected ? GREEN : BONE;
       ctx.fillText(label, pillX + pillPadX, pillY + pillH * 0.5 + 0.5);
     }
