@@ -125,19 +125,29 @@ export function computeGridDimensions(
 }
 
 const VERTICAL_TRAVEL = 0.055;
+// Share of the frame's width that a full pan leaves behind.
+const PAN_TRAVEL = 0.22;
 
 export function computeCameraCrop(
   crop: CropRect,
   videoHeight: number,
-  cameraY: number
+  cameraY = 0,
+  pan = 0
 ): CropRect {
   // Reserve room to look up and down when the landscape video fills the frame.
   const sh = Math.min(crop.sh, videoHeight / (1 + 2 * VERTICAL_TRAVEL));
-  if (!sh || (sh === crop.sh && cameraY === 0)) return crop;
+  if (!sh || (sh === crop.sh && cameraY === 0 && pan === 0)) return crop;
   const sw = crop.sw * (sh / crop.sh);
   const sx = crop.sx + (crop.sw - sw) / 2;
   const sy = crop.sy + (crop.sh - sh) / 2 + cameraY * sh * VERTICAL_TRAVEL;
-  return { sx, sy: clamp(sy, 0, videoHeight - sh), sw, sh };
+  // The clips are as wide as the hero, so turning also moves closer to one side.
+  const zoom = 1 - PAN_TRAVEL * Math.abs(pan);
+  return {
+    sx: sx + sw * PAN_TRAVEL * Math.max(pan, 0),
+    sy: clamp(sy, 0, videoHeight - sh) + sh * (1 - zoom) / 2,
+    sw: sw * zoom,
+    sh: sh * zoom,
+  };
 }
 
 export function renderAsciiCanvas(

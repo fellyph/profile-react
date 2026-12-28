@@ -6,7 +6,9 @@ import {
 } from '../hero/asciiConverter';
 import {
   advanceCamera,
+  cameraView,
   createCamera,
+  dragCamera,
   ORBIT_SECONDS,
   projectScene,
   steerCamera,
@@ -120,6 +122,38 @@ describe('asciiConverter utilities', () => {
       const idle = advanceCamera(createCamera(), 5);
       expect(view.x).toBeCloseTo(idle.x, 3);
       expect(view.y).toBeCloseTo(idle.y, 3);
+    });
+
+    it('picks the scene up without a jump and holds it while a finger is down', () => {
+      const camera = createCamera();
+      const start = advanceCamera(camera, 2);
+      dragCamera(camera, start, true);
+      const grabbed = advanceCamera(camera, 0.05);
+      expect(grabbed.x).toBeCloseTo(start.x, 1);
+      expect(grabbed.y).toBeCloseTo(start.y, 1);
+      expect(grabbed.pan).toBe(0);
+      dragCamera(camera, { x: 1, y: 0, pan: 1 }, true);
+      for (let frame = 0; frame < 100; frame++) advanceCamera(camera, 0.05);
+      expect(cameraView(camera)).toMatchObject({
+        x: expect.closeTo(1, 3), y: expect.closeTo(0, 3), pan: expect.closeTo(1, 3),
+      });
+      dragCamera(camera, cameraView(camera), false);
+      for (let frame = 0; frame < 100; frame++) advanceCamera(camera, 0.05);
+      expect(cameraView(camera).pan).toBeCloseTo(0, 3);
+    });
+
+    it('pans to either edge of the clip without leaving it or changing its proportions', () => {
+      const crop = computeCoverCrop(320, 568, 390, 257, 0.48);
+      const left = computeCameraCrop(crop, 568, 0, -1);
+      const right = computeCameraCrop(crop, 568, 0, 1);
+      expect(left.sx).toBe(0);
+      expect(right.sx + right.sw).toBeCloseTo(320);
+      expect(right.sx).toBeGreaterThan(60);
+      for (const view of [left, right]) {
+        expect(view.sw / view.sh).toBeCloseTo(390 / 257);
+        expect(view.sy + view.sh / 2).toBeCloseTo(crop.sy + crop.sh / 2);
+      }
+      expect(computeCameraCrop(crop, 568, 0, 0)).toEqual(crop);
     });
 
     it.each([-1, 1])('moves the foreground more than the sky with continuous coverage at x=%i', (x) => {
