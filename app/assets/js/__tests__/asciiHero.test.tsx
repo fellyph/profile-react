@@ -57,9 +57,11 @@ describe('AsciiHero Component', () => {
     expect(video.props.muted).toBe(true);
     expect(video.props.loop).toBe(false);
     expect(video.props.playsInline).toBe(true);
-    expect(sources).toHaveLength(2);
-    expect(sources[0].props.type).toBe('video/webm');
-    expect(sources[1].props.type).toBe('video/mp4');
+    expect(sources.map(({ props }) => props.type)).toEqual([
+      'video/mp4; codecs="av01.0.01M.08"',
+      'video/webm',
+      'video/mp4',
+    ]);
     expect(canvas.props['aria-hidden']).toBe('true');
     expect(button.props['aria-label']).toBe('Pause ASCII animation');
     expect(button.props['aria-pressed']).toBeUndefined();
@@ -130,7 +132,7 @@ describe('AsciiHero Component', () => {
     expect(button.props['aria-pressed']).toBeUndefined();
     expect(component!.root.findAllByType('source')).toHaveLength(0);
     act(() => button.props.onClick());
-    expect(component!.root.findAllByType('source')).toHaveLength(2);
+    expect(component!.root.findAllByType('source')).toHaveLength(3);
     act(() => component!.unmount());
   });
 
@@ -228,13 +230,13 @@ describe('AsciiHero Component', () => {
       });
     });
     expect(component.root.findAllByType('button')).toHaveLength(1);
-    act(() => sources[1].props.onError());
+    act(() => sources[2].props.onError());
     expect(cancel).toHaveBeenCalledWith(31);
     expect(video.pause).toHaveBeenCalled();
     expect(component.root.findByType('video').props.loop).toBe(false);
-    act(() => component.root.findAllByType('source')[1].props.onError());
+    act(() => component.root.findAllByType('source')[2].props.onError());
     expect(component.root.findByType('video').props.loop).toBe(true);
-    act(() => component.root.findAllByType('source')[1].props.onError());
+    act(() => component.root.findAllByType('source')[2].props.onError());
     expect(cancel).toHaveBeenCalledTimes(3);
     expect(component.root.findAllByType('button')).toHaveLength(0);
     act(() => component.unmount());

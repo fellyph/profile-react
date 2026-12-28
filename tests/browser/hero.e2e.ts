@@ -3,15 +3,19 @@ import { test, expect } from './fixtures';
 
 const captions = ['Meia Praia, Portugal', 'Porto de Mós, Portugal', 'Praia da Batata, Portugal'];
 
-for (const format of ['webm', 'mp4']) {
+const formats = { av1: /-av1-\w+\.mp4$/, webm: /\.webm$/, mp4: /(?<!-av1-\w+)\.mp4$/ };
+
+for (const [format, clips] of Object.entries(formats)) {
   test(`plays each scene once in ${format} before reshuffling`, async ({ page }) => {
     if (format === 'mp4') {
       await page.setViewportSize({ width: 390, height: 844 });
-      await page.route('**/*.webm', route => route.abort());
     }
+    // Browsers without a format skip to the next source.
+    if (format !== 'av1') await page.route(formats.av1, route => route.abort());
+    if (format === 'mp4') await page.route(formats.webm, route => route.abort());
     const requested = new Set<string>();
     page.on('request', request => {
-      if (request.url().endsWith('.' + format)) requested.add(request.url());
+      if (clips.test(request.url())) requested.add(request.url());
     });
     await page.goto('/');
 
@@ -26,7 +30,7 @@ for (const format of ['webm', 'mp4']) {
       }, previous);
       await expect(video).toHaveCount(1);
       previous = await video.evaluate((clip: HTMLVideoElement) => clip.currentSrc);
-      expect(previous).toMatch(new RegExp('\\.' + format + '$'));
+      expect(previous).toMatch(clips);
       if (i === 0) expect(requested.size, 'Only the playing scene should load').toBe(1);
       await expect(canvas).toHaveCSS('opacity', '1');
       const painted = await canvas.evaluate((el: HTMLCanvasElement) =>

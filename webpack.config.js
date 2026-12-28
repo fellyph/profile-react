@@ -18,6 +18,7 @@ module.exports = (_env, { mode }) => {
       path: path.resolve(__dirname, 'build'),
       publicPath: '',
       filename: '[name]-[contenthash].js',
+      assetModuleFilename: '[name]-[contenthash][ext]',
       clean: true
     },
     resolve: { extensions: ['.ts', '.tsx', '.js', '.jsx'] },
