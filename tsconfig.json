@@ -15,10 +15,7 @@
     "isolatedModules": true,
     "noEmit": true,
     "jsx": "react-jsx",
-    "baseUrl": ".",
-    "paths": {
-      "@/*": ["app/assets/js/*"]
-    }
+    "types": ["jest", "node"]
   },
   "include": [
     "app/assets/js/**/*",
