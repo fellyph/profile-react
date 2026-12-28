@@ -13,12 +13,15 @@
     "moduleResolution": "bundler",
     "resolveJsonModule": true,
     "isolatedModules": true,
+    "allowImportingTsExtensions": true,
+    "allowArbitraryExtensions": true,
     "noEmit": true,
     "jsx": "react-jsx",
     "types": ["jest", "node"]
   },
   "include": [
     "app/assets/js/**/*",
+    "agents/functions/**/*",
     "playwright.config.ts",
     "tests/browser/**/*.ts",
     "__mocks__/**/*",

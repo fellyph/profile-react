@@ -1,18 +1,36 @@
 import type { TalkPin } from '../../app/assets/js/globe/talksData';
 
+interface SearchError {
+  error: string;
+  code: 'INVALID_INPUT';
+  retryable: true;
+}
+
+interface SearchPage {
+  page: number;
+  page_size: number;
+  total_count: number;
+  results: Pick<TalkPin, 'title' | 'event' | 'city' | 'country' | 'month' | 'year' | 'url'>[];
+  hint?: string;
+}
+
+function invalid(error: string): SearchError {
+  return { error, code: 'INVALID_INPUT', retryable: true };
+}
+
 function normalize(value: string) {
   return value.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase();
 }
 
-export function searchTalks(talks: TalkPin[], input: unknown) {
+export function searchTalks(talks: readonly TalkPin[], input: unknown): SearchError | SearchPage {
   if (!input || typeof input !== 'object' || Array.isArray(input) ||
       Object.keys(input).some(key => key !== 'query' && key !== 'page')) {
-    return { error: 'Supply only query and page, or an empty object.', code: 'INVALID_INPUT', retryable: true };
+    return invalid('Supply only query and page, or an empty object.');
   }
-  const { query = '', page = 1 } = input as Record<string, unknown>;
+  const { query = '', page = 1 }: { query?: unknown; page?: unknown } = input;
   if (typeof query !== 'string' || query.length > 120 ||
       typeof page !== 'number' || !Number.isSafeInteger(page) || page < 1) {
-    return { error: 'Use up to 120 characters and a positive page number.', code: 'INVALID_INPUT', retryable: true };
+    return invalid('Use up to 120 characters and a positive page number.');
   }
 
   const words = normalize(query.trim()).split(/\s+/);

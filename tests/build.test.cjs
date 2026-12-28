@@ -37,7 +37,7 @@ test('the static poster stays under 110 KiB and each clip under 250,000 bytes', 
 });
 
 test('the blog Worker fetches only the configured posts and handles upstream failures', async t => {
-  const { GET } = await import('../build/functions/blog-posts.mjs');
+  const { GET } = await import('../build/functions/blog-posts.ts');
   const { WORDPRESS_POSTS_URL } = require('../app/assets/js/feeds/feedClients.ts');
   const fetch = t.mock.method(globalThis, 'fetch', async () => Response.json([{ id: 1 }]));
   const response = await GET(new Request('https://example.org/blog-posts?url=ignored'));
