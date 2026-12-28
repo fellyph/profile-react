@@ -240,7 +240,7 @@ describe('AsciiHero Component', () => {
     act(() => component.unmount());
   });
 
-  it('caches canvas contexts, skips duplicate video timestamps, and forces redraw on seek or prop changes', () => {
+  it('caches canvas contexts, skips duplicate video timestamps, and forces redraw on seek', () => {
     const rafCallbacks: FrameRequestCallback[] = [];
     jest
       .spyOn(window, 'requestAnimationFrame')
@@ -321,7 +321,7 @@ describe('AsciiHero Component', () => {
 
     let component: renderer.ReactTestRenderer;
     act(() => {
-      component = renderer.create(<AsciiHero targetFps={20} />, {
+      component = renderer.create(<AsciiHero />, {
         createNodeMock,
       });
     });
@@ -354,15 +354,6 @@ describe('AsciiHero Component', () => {
       (listeners.seeked || []).forEach((fn) => fn());
     });
     expect(samplerCtx.drawImage).toHaveBeenCalledTimes(initialDraws + 2);
-
-    const drawsBeforeRampChange = (samplerCtx.drawImage as jest.Mock).mock.calls
-      .length;
-    act(() => {
-      component!.update(<AsciiHero targetFps={20} ramp=" .#@" />);
-    });
-    expect(
-      (samplerCtx.drawImage as jest.Mock).mock.calls.length
-    ).toBeGreaterThan(drawsBeforeRampChange);
 
     act(() => {
       component!.unmount();

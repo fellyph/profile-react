@@ -21,6 +21,8 @@ module.exports = (_env, { mode }) => {
       clean: true
     },
     resolve: { extensions: ['.ts', '.tsx', '.js', '.jsx'] },
+    // tests/build.test.cjs limits the compressed size instead.
+    performance: { hints: false },
     module: {
       rules: [
         { test: /\.(woff2|webp|mp4|webm)$/, type: 'asset/resource' },

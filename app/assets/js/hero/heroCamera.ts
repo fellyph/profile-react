@@ -4,7 +4,7 @@ export const ORBIT_SECONDS = 12;
 const POINTER_HOLD_SECONDS = 1.5;
 const FOCAL_LENGTH = 1.6; // In half-frame widths, about a 64 degree horizontal view.
 
-interface Camera {
+export interface Camera {
   elapsed: number;
   pointer: { x: number; y: number; pan: number; remaining: number } | null;
   steering: number;
